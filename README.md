@@ -16,6 +16,20 @@ SENTINEL-X develops and evaluates 30 behavior-based Splunk SPL detection hypothe
 
 V2.3 is the latest lab-operator-supplied runtime evidence. V2.4 is the next execution target, not a measured release. The offline Python replay reconstructs 475 synthetic episodes (4,486 records) and matches all 625 episode-level oracle rows. Five legacy event-level rows are compared to the V2.3 export; the existing Splunk lookup still needs to be replayed. The two evaluation units must remain separate.
 
+## Visual Analytics
+
+[Open the full Visual Analytics report](docs/VISUAL_ANALYTICS.md) — **eight detailed charts** and two workflow diagrams covering measured V2.3 evidence and offline V2.4 expectations, including a 25-rule × five-strategy F1 heatmap, cross-rule false positives, challenge diagnostics and confusion matrices.
+
+### Measured V2.3 regression
+
+![Measured Splunk V2.3 precision, recall, F1 and error counts for five legacy detection rules.](docs/visuals/01-v23-measured-legacy.svg)
+
+### Offline V2.4 strategy expectations
+
+![Expected V2.4 strategy precision, recall, F1 and false-positive rates, not actual Splunk measurements.](docs/visuals/03-v24-expected-strategies.svg)
+
+[See all figures, interpretations and the reproducible chart generator](docs/VISUAL_ANALYTICS.md).
+
 ## Lab architecture
 
 ```mermaid
@@ -80,6 +94,7 @@ No network exposure, local admin permissions or credential sharing is needed for
 - [x] V2.3 operator-exported 230-row benchmark, archived with hash
 - [x] V2.4 integrated synthetic Master SPL and frozen expected oracle
 - [x] Offline replay, comparison utility, regression tests and updated ATT&CK catalog
+- [x] Visual Analytics report, eight charts, data lineage and decision workflow
 - [ ] Execute V2.4 Master SPL in the operator's Splunk and archive the complete actual export
 - [ ] Compare all 630 rows, investigate warnings or differences, publish measured report
 - [ ] Build evidence-backed SOC dashboard and test on independent real-source mappings before any production claim
