@@ -5,3 +5,17 @@ __pycache__/
 # Local V2.4 export is reviewed before publishing measured evidence.
 SENTINEL-X_V2.4_Actual_Results.csv
 sentinel_x_v24_actual_results.csv
+
+# Local secrets and notebook checkpoints (never commit real credentials)
+.env.*
+!.env.example
+!.env.sample
+!.env.template
+*.pem
+*.key
+*.p12
+*.pfx
+.ssh/
+credentials.json
+secrets.json
+.ipynb_checkpoints/
