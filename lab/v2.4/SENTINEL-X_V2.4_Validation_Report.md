@@ -85,7 +85,7 @@ On 2 January 2027, the operator imported the validated private lookup and Classi
 | Integrated all, baseline, all episode rules | 55.23% / 55.23% |
 | Integrated all, scoped, SX013 | 66.67% / 66.67% |
 
-Programmatic comparison of the extracted numerical fields in the 25 selected episode-rule table rows and five legacy rows with the accepted actual CSV found **30/30 matching rows, zero differences**. All nine PDF pages were rendered for visual inspection. Dense per-rule chart axis labels were abbreviated in the PDF, but the complete rule names and exact metrics remain in the workbench tables and vector charts. No independent Splunk search-job inspection was provided. The operator-provided evidence was reviewed for consistency, not independently authenticated.
+Programmatic comparison of the extracted numerical fields in the 25 selected episode-rule table rows and five legacy rows with the accepted actual CSV found **30/30 matching rows, zero differences**. All nine PDF pages were rendered for visual inspection. The nine approved native chart regions are published in the [native Splunk dashboard gallery](../../docs/SPLUNK_DASHBOARD_GALLERY.md), independently of the 15 analytic SVGs; the full PDF remains private. Dense per-rule chart axis labels were abbreviated in the PDF, but the complete rule names and exact metrics remain in the workbench tables and vector charts. No independent Splunk search-job inspection was provided. The operator-provided evidence was reviewed for consistency, not independently authenticated.
 
 ## Reproduction and operational status
 

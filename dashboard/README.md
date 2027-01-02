@@ -2,6 +2,8 @@
 
 **Deployment status:** Native Classic Simple XML source prepared; offline checks passed; V2.4 operator CSV validated; private enriched lookup prepared; installed in operator’s lab; evidence gate, rendering and filter spot checks passed. This is a synthetic SOC detection-engineering validation dashboard, **not** a production SOC incident feed. It deliberately does not read the Expected Reference CSV.
 
+[View all nine native Splunk chart panels](../docs/SPLUNK_DASHBOARD_GALLERY.md) · [Measured V2.4 validation report](../lab/v2.4/SENTINEL-X_V2.4_Validation_Report.md)
+
 ## Dashboard features
 
 - Evidence gate: 630 result rows, 630 unique keys, 30 rule IDs, a single operator-supplied export hash, correct scope/strategy/status combinations and all rows reporting zero integrity/oracle errors.
@@ -87,7 +89,7 @@ The nine-page operator-supplied dashboard PDF was inspected visually. All nine c
 
 - [x] Execute the unmodified V2.4 Master SPL in the real lab.
 - [x] Retain the original operator CSV and hash.
-- [ ] Review the Splunk job status/messages (not independently inspected).
+- Original Splunk job messages not independently inspected; an evidence limitation, not a clean-job claim.
 - [x] Validate all 630 actual rows; zero differences.
 - [x] Generate the private actual-results lookup.
 - [x] Upload the private lookup into Splunk.
@@ -95,7 +97,7 @@ The nine-page operator-supplied dashboard PDF was inspected visually. All nine c
 - [x] Verify `READY` status, all eight KPIs, nine charts, four tables, three filter spot checks and separate legacy panel in operator-supplied screenshot/PDF and test confirmations.
 - [x] Cross-check the 25 selected episode-rule rows and five legacy rows in the dashboard PDF against the actual CSV; zero numerical differences.
 - [x] Publish measured report and approved aggregate source and figures.
-- [ ] Merge the draft PR after dashboard verification.
+- Publication follows the protected main-branch pull-request workflow; see [PR #1](https://github.com/PARTSI14/sentinel-x-splunk/pull/1) for the merge record.
 
 The dashboard is a validated-summary view. Time series, incident investigation, host/IP attribution and live alert workflows require a distinct event-level alert dataset and are outside this summary export. They must not be invented from the 630 summary rows.
 

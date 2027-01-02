@@ -2,7 +2,7 @@
 
 **Evidence status:** V2.3 = archived operator-supplied Splunk lab export. V2.4 = archived operator-supplied Splunk lab export (630 rows, zero reference differences), with the frozen offline expected reference retained independently. These are synthetic laboratory cases, not enterprise telemetry or measured production effectiveness.
 
-This report separates event-based legacy regression, V2.3 normalized fixture tests and V2.4 integrated episode decisions. Click any chart to inspect its full-resolution vector image.
+This report separates event-based legacy regression, V2.3 normalized fixture tests and V2.4 integrated episode decisions. Click any analytic chart to inspect its full-resolution vector image. The [native dashboard gallery](SPLUNK_DASHBOARD_GALLERY.md) separately includes all nine chart panels from the operator’s reviewed Splunk PDF, for 24 chart images total plus two workflow diagrams.
 
 ## 1. Architecture and data lineage
 

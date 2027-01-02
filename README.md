@@ -18,7 +18,15 @@ V2.4 is the latest lab-operator-supplied runtime evidence. All 630 exported rows
 
 ## Visual Analytics
 
-[Open Visual Analytics](docs/VISUAL_ANALYTICS.md) — **15 detailed charts** (seven measured V2.4, two historical V2.3, six archived V2.4 expected) and two workflow diagrams.
+[Open Visual Analytics](docs/VISUAL_ANALYTICS.md) — **15 detailed analytic charts** (seven measured V2.4, two historical V2.3, six archived V2.4 expected) and two workflow diagrams.
+
+[Native Splunk dashboard gallery](docs/SPLUNK_DASHBOARD_GALLERY.md) — **nine actual dashboard chart panels** extracted from the reviewed operator PDF, including the exact per-rule values for its abbreviated axes. In total: **24 chart images and two workflow diagrams**.
+
+### Native Splunk dashboard — measured strategy comparison
+
+![Native Splunk strategy comparison extracted from the operator dashboard PDF.](docs/visuals/splunk-native/02-strategy-metrics.png)
+
+[See all nine native chart panels](docs/SPLUNK_DASHBOARD_GALLERY.md).
 
 ### Measured V2.4 strategy performance
 
@@ -100,10 +108,10 @@ No network exposure, local admin permissions or credential sharing is needed for
 - [x] V2.3 operator-exported 230-row benchmark, archived with hash
 - [x] V2.4 integrated synthetic Master SPL and frozen expected oracle
 - [x] Offline replay, comparison utility, regression tests and updated ATT&CK catalog
-- [x] Visual Analytics report, 15 charts, data lineage and decision workflow
+- [x] Visual Analytics report, 15 analytic charts, nine native chart panels, data lineage and decision workflow
 - [x] Execute V2.4 Master SPL in the operator's Splunk and archive the complete actual export
 - [x] Compare all 630 rows and publish measured report; no differences found
-- [ ] Inspect and retain Splunk job messages (not independently available)
+- Original Splunk job messages not independently available; retained as an explicit evidence limitation rather than a verified clean job.
 - [x] Prepare native Splunk dashboard source, actual-only lookup gate and offline tests
 - [x] Install and verify the dashboard against actual V2.4 output in the operator’s Splunk lab (including 3 filter checks and 30/30 table rows)
 - [ ] Independent real-source mapping and operational evaluation before any production claim
