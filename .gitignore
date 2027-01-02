@@ -1,0 +1,7 @@
+__pycache__/
+*.py[cod]
+.venv/
+.env
+# Local V2.4 export is reviewed before publishing measured evidence.
+SENTINEL-X_V2.4_Actual_Results.csv
+sentinel_x_v24_actual_results.csv
