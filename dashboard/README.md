@@ -1,0 +1,92 @@
+# SENTINEL-X SOC Detection Validation Dashboard — Splunk Enterprise
+
+**Deployment status:** Native Classic Simple XML source prepared; offline checks passed; installation and V2.4 runtime evidence pending. This is a synthetic SOC detection-engineering validation dashboard, **not** a production SOC incident feed. It deliberately does not read the Expected Reference CSV.
+
+## Dashboard features
+
+- Evidence gate: 630 result rows, 630 unique keys, 30 rule IDs, a single operator-supplied export hash, correct scope/strategy/status combinations and all rows reporting zero integrity/oracle errors.
+- Three dropdowns: episode scope (5 options), detection strategy (5 options), and detection rule (all 25 new families or one rule).
+- Eight selected-episode KPI panels: rules evaluated, rule–episode decisions, precision, recall, F1, FPR, true-positive alerts, and missed positives.
+- Nine charts: strategy comparisons (scores, errors, FPR, TP), selected error breakdown, per-rule F1, per-rule errors, precision/recall, and independent legacy regression performance.
+- Four analysis tables: evidence gate, selected confusion matrix, 25-rule ATT&CK workbench, and five legacy event-level matrices.
+
+The strategy comparison charts intentionally ignore the strategy selector to enable comparison. They respect the chosen scope and rule. The legacy panels disregard the episode filters because legacy events and integrated episodes must not be pooled. The accuracy and all other derived percentages are calculated from the confusion counts. Undefined ratios remain unavailable.
+
+## 1. Run the V2.4 Master SPL (required)
+
+In the isolated **Search & Reporting** app, use **All time**. The first read-only query checks access to the existing benchmark lookup:
+
+```spl
+| inputlookup sentinel_x_v226_dataset.csv
+| stats count AS events dc(event_number) AS unique_events
+```
+
+Expected checkpoint prerequisite: 1,000 rows and 1,000 unique event numbers. If unavailable, restore the original lookup from the earlier lab (do not substitute the expected reference or guess a replacement). Then copy the complete [V2.4 Master SPL](../lab/v2.4/SENTINEL-X_V2.4_Master_SPL.txt) into Search and run it as a single historical search. Wait for completion, inspect search-job messages for timeouts, missing lookup, truncation or other warnings, and export every Statistics row to CSV. Name the original export `SENTINEL-X_V2.4_Actual_Results.csv`.
+
+Expected row count is 630 (5 `STABLE`, 625 `PASS`), but these are expectations, not completed Splunk results. If the run produces fewer rows or divergences, preserve the actual output and search warnings and investigate the cause. Never replace differences with the expected file.
+
+## 2. Verify and prepare the dashboard data
+
+From the cloned/downloaded repository directory (the `v2.4-validation-checkpoint` branch), run these local commands, replacing the path with the actual exported file if necessary:
+
+```powershell
+py -3 tools/validate_v24.py "SENTINEL-X_V2.4_Actual_Results.csv"
+py -3 tools/prepare_dashboard_data.py "SENTINEL-X_V2.4_Actual_Results.csv"
+```
+
+These Python scripts use only the standard library. The second command validates again and creates `sentinel_x_v24_actual_results.csv`. This local lookup adds detection names, ATT&CK associations, telemetry family, validation status, original CSV SHA-256, frozen oracle SHA-256 and UTC **validation** timestamp. It refuses to overwrite an existing destination, rejects the byte-identical frozen reference, and blocks incomplete, duplicate, inconsistent or mismatched summary rows. The enrichment script cannot independently authenticate the CSV's provenance; the operator must supply an authentic Splunk export and preserve its original copy/job evidence. Reformatting the expected CSV is not a valid runtime export.
+
+Do not publish the local enriched lookup by default. It is generated exclusively from a validated operator-supplied export, and the repository ignores it. The original source has separate provenance and should remain unchanged.
+
+If the output file already exists, preserve the previous accepted lookup, select a new folder, and pass `--output "new-folder/sentinel_x_v24_actual_results.csv"`. The folder must exist. Do not delete the previous evidence to force the script to run.
+
+## 3. Import the verified lookup into Splunk
+
+1. In Search & Reporting select **Settings → Lookups → Lookup table files → Add new**.
+2. Select the same isolated destination app where the dashboard will live (normally `search`). Choose the generated `sentinel_x_v24_actual_results.csv` and use the exact same destination filename. Save. Keep private/app-scoped permissions; global sharing is unnecessary.
+3. Run this read-only preflight in Search & Reporting:
+
+```spl
+| inputlookup sentinel_x_v24_actual_results.csv
+| eval row_key=rule_id."|".scope."|".strategy
+| stats count AS rows dc(row_key) AS unique_keys dc(rule_id) AS rules values(validation_state) AS validation_state dc(evidence_sha256) AS export_hashes
+```
+
+Expected after successful validation: rows = 630, unique_keys = 630, rules = 30, validation_state = ORACLE_MATCH, and export_hashes = 1. This is a structural/provenance-marker check, not a cryptographic proof that the file genuinely came from Splunk.
+
+## 4. Install the native Splunk dashboard
+
+1. In **Search & Reporting → Dashboards → Create New Dashboard**, title it `SENTINEL-X | SOC Detection Validation`, choose dashboard ID `sentinel_x_soc_validation`, select the **Classic** framework, and keep it private in the lab app.
+2. Open the dashboard, choose **Edit → Source**, select all existing XML, then paste the complete [sentinel_x_soc_validation.xml](sentinel_x_soc_validation.xml). Use the native editor's source validation and save only if it reports no errors.
+3. Reload. The evidence gate should display `READY: operator-supplied export matched oracle`. If missing or invalid, other panels intentionally return no metrics rather than show false zeros. Splunk may display a missing-lookup warning if the file has not been installed.
+4. Check the default selection: Integrated all, V2.4 scoped, all episode rules. Verify the default result values against the validated actual CSV. Switch scope, strategy and rule filters and confirm results change. Verify the separate five-rule legacy panel. Capture any error or missing panel rather than interpreting it as a detection failure.
+
+The XML uses a single transforming base search and read-only post-process searches. It contains no `outputlookup`, indexing commands, alert scheduling, custom JavaScript, or security configuration changes. Source is based on the Classic Simple XML 1.1 framework with native dark theme; UI installation has not yet been tested on the operator's Splunk version.
+
+### Offline QA
+
+```sh
+python -m unittest discover -s tests -v
+```
+
+15 tests passed in the preparation workspace (10 prior validator tests and 5 dashboard tests, including malformed/incomplete exports, reference-file rejection, enrichment with test-only fixtures, and XML structural gate checks). These tests do **not** execute SPL or validate the actual Splunk Web renderer. Do not include any test-only fixture as runtime evidence.
+
+## 5. Final runtime acceptance gate
+
+- [ ] Execute the unmodified V2.4 Master SPL in the real lab.
+- [ ] Review the Splunk job status/messages; retain raw operator CSV and hash.
+- [ ] Validate all 630 actual rows and record differences, if any.
+- [ ] Generate and upload the private actual-results lookup.
+- [ ] Import the dashboard in the isolated lab.
+- [ ] Verify `READY` status, all charts, filters and separate legacy panel in the real Splunk renderer.
+- [ ] Update the measured report and publish only approved aggregate evidence; merge the draft PR after verification.
+
+The dashboard is a validated-summary view. Time series, incident investigation, host/IP attribution and live alert workflows require a distinct event-level alert dataset and are outside this summary export. They must not be invented from the 630 summary rows.
+
+## Official Splunk documentation
+
+- [Create a Classic dashboard](https://help.splunk.com/en/splunk-enterprise/create-dashboards-and-reports/simple-xml-dashboards/9.4/build-and-edit-dashboards-in-splunk-web/create-a-dashboard)
+- [Edit dashboards and XML source](https://help.splunk.com/en/splunk-enterprise/create-dashboards-and-reports/simple-xml-dashboards/9.4/build-and-edit-dashboards-in-splunk-web/edit-dashboards)
+- [Simple XML reference](https://help.splunk.com/en/splunk-enterprise/create-dashboards-and-reports/simple-xml-dashboards/10.6/simple-xml-reference/simple-xml-reference)
+- [Chart configuration reference](https://help.splunk.com/en/splunk-enterprise/create-dashboards-and-reports/simple-xml-dashboards/10.6/simple-xml-reference/chart-configuration-reference)
+- [Upload CSV lookup files](https://help.splunk.com/en/splunk-enterprise/manage-knowledge-objects/knowledge-management-manual/10.6/use-lookups-in-splunk-web/define-a-csv-lookup-in-splunk-web)

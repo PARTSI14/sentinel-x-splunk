@@ -1,0 +1,482 @@
+<form version="1.1" theme="dark">
+  <label>SENTINEL-X | SOC Detection Validation Dashboard</label>
+  <description>Actual V2.4 lab results only. Source: a validated operator-supplied Splunk Statistics CSV. Synthetic lab evaluation; not a live operational SIEM or incident feed.</description>
+  <search id="validated_evidence">
+    <query>| inputlookup sentinel_x_v24_actual_results.csv
+| eval row_key=rule_id."|".scope."|".strategy
+| eval allowed_legacy=if(len(rule_id)=5 AND match(rule_id,"^SX00[1-5]") AND scope="LEGACY_1000" AND strategy="REGRESSION" AND unit="event" AND status="STABLE",1,0)
+| eval allowed_episode=if(len(rule_id)=5 AND match(rule_id,"^SX(00[6-9]|01[0-9]|02[0-9]|030)") AND in(scope,"INTEGRATED_ALL","INTEGRATED_CHALLENGE","SUITE_ALL","SUITE_CHALLENGE","SUITE_DEVELOPMENT") AND in(strategy,"BASELINE","V23_CANDIDATE","V24_TUNED","V24_SCOPED","HIGH_ONLY") AND unit="episode" AND status="PASS",1,0)
+| eval scope_units=case(scope="LEGACY_1000",1000,scope="INTEGRATED_ALL",475,scope="INTEGRATED_CHALLENGE",275,scope="SUITE_ALL",19,scope="SUITE_CHALLENGE",11,scope="SUITE_DEVELOPMENT",8)
+| eval row_ok=if((allowed_legacy=1 OR allowed_episode=1) AND evidence_origin="OPERATOR_SUPPLIED_SPLUNK_CSV" AND validation_state="ORACLE_MATCH" AND len(evidence_sha256)=64 AND match(evidence_sha256,"^[0-9a-f]{64}") AND reference_sha256="b75f1a03fdc2e7c4056f61ef24b46e39aef2a5b0e70a651ca7324d4417c67d9f" AND evidence_sha256!=reference_sha256 AND isnotnull(validated_at_utc) AND isnotnull(detection_name) AND isnotnull(attack_association) AND tonumber(integrity_errors)=0 AND tonumber(oracle_mismatches)=0 AND tonumber(expected_units)=scope_units AND tonumber(total_units)=scope_units AND tonumber(TP)&gt;=0 AND tonumber(TN)&gt;=0 AND tonumber(FP)&gt;=0 AND tonumber(FN)&gt;=0 AND tonumber(TP)+tonumber(TN)+tonumber(FP)+tonumber(FN)=scope_units AND tonumber(cross_rule_FP)&gt;=0 AND tonumber(cross_rule_FP)&lt;=tonumber(FP),1,0)
+| eventstats count AS evidence_rows dc(row_key) AS evidence_keys dc(evidence_sha256) AS evidence_hashes dc(rule_id) AS evidence_rules sum(row_ok) AS valid_rows
+| eval evidence_ok=if(evidence_rows=630 AND evidence_keys=630 AND evidence_hashes=1 AND evidence_rules=30 AND valid_rows=630,1,0)
+| table rule_id scope strategy unit total_units expected_units raw_records eligible_units TP TN FP FN cross_rule_FP Accuracy Precision Recall F1_Score FPR integrity_errors oracle_mismatches status detection_name attack_association telemetry_family evidence_origin validation_state evidence_sha256 reference_sha256 validated_at_utc evidence_ok evidence_rows evidence_keys evidence_rules valid_rows</query>
+    <earliest>0</earliest>
+    <latest>now</latest>
+  </search>
+  <fieldset autoRun="true" submitButton="false">
+    <input type="dropdown" token="scope" searchWhenChanged="true">
+      <label>Episode evaluation scope</label>
+      <choice value="INTEGRATED_ALL">Integrated | All episodes</choice>
+      <choice value="INTEGRATED_CHALLENGE">Integrated | Challenge</choice>
+      <choice value="SUITE_ALL">Intended suites | All</choice>
+      <choice value="SUITE_CHALLENGE">Intended suites | Challenge</choice>
+      <choice value="SUITE_DEVELOPMENT">Intended suites | Development</choice>
+      <default>INTEGRATED_ALL</default>
+    </input>
+    <input type="dropdown" token="strategy" searchWhenChanged="true">
+      <label>Detection strategy</label>
+      <choice value="BASELINE">Baseline</choice>
+      <choice value="V23_CANDIDATE">V2.3 candidate</choice>
+      <choice value="V24_TUNED">V2.4 tuned</choice>
+      <choice value="V24_SCOPED">V2.4 scoped</choice>
+      <choice value="HIGH_ONLY">High only</choice>
+      <default>V24_SCOPED</default>
+    </input>
+    <input type="dropdown" token="rule" searchWhenChanged="true">
+      <label>Detection rule</label>
+      <choice value="ALL">All episode detection rules (25)</choice>
+      <choice value="SX006">SX006 | Scheduled Task Persistence</choice>
+      <choice value="SX007">SX007 | Registry Autostart Persistence</choice>
+      <choice value="SX008">SX008 | Windows Security Log Clearing</choice>
+      <choice value="SX009">SX009 | Security Tool Tampering</choice>
+      <choice value="SX010">SX010 | Suspicious Remote Desktop</choice>
+      <choice value="SX011">SX011 | Network Service Discovery</choice>
+      <choice value="SX012">SX012 | Suspicious DNS Tunneling Indicator</choice>
+      <choice value="SX013">SX013 | Potential C2 Beaconing</choice>
+      <choice value="SX014">SX014 | Potential Data Exfiltration</choice>
+      <choice value="SX015">SX015 | Recovery Inhibition</choice>
+      <choice value="SX016">SX016 | Obfuscated Execution Indicator</choice>
+      <choice value="SX017">SX017 | Suspicious Office Child Process</choice>
+      <choice value="SX018">SX018 | Suspicious HTML Application Execution</choice>
+      <choice value="SX019">SX019 | Windows Service Persistence</choice>
+      <choice value="SX020">SX020 | Credential Store Access</choice>
+      <choice value="SX021">SX021 | System Information Discovery</choice>
+      <choice value="SX022">SX022 | Account Identity Discovery</choice>
+      <choice value="SX023">SX023 | Account Enumeration</choice>
+      <choice value="SX024">SX024 | Network Configuration Discovery</choice>
+      <choice value="SX025">SX025 | Network Connection Discovery</choice>
+      <choice value="SX026">SX026 | Remote Service Execution</choice>
+      <choice value="SX027">SX027 | Archive Collected Data</choice>
+      <choice value="SX028">SX028 | Long DNS Query Indicator</choice>
+      <choice value="SX029">SX029 | Mass File Rename / Encryption Indicator</choice>
+      <choice value="SX030">SX030 | Linux Permission Modification</choice>
+      <default>ALL</default>
+    </input>
+  </fieldset>
+  <row>
+    <panel>
+      <table>
+        <title>Evidence gate | All 630 expected keys and 30 rule IDs</title>
+        <search base="validated_evidence">
+          <query>| stats count AS loaded max(evidence_keys) AS keys max(evidence_rules) AS rules max(valid_rows) AS valid max(evidence_ok) AS gate values(evidence_sha256) AS sha values(validated_at_utc) AS validated_at
+| eval Gate=case(loaded=0,"NO DATA: import validated lookup",gate=1,"READY: operator-supplied export matched oracle",true(),"BLOCKED: lookup failed integrity gate")
+| eval Expected=630, keys=coalesce(keys,0), rules=coalesce(rules,0), valid=coalesce(valid,0)
+| rename loaded AS Loaded keys AS Unique_keys rules AS Rules valid AS Valid_rows sha AS Export_SHA256 validated_at AS Validated_UTC
+| table Gate Expected Loaded Unique_keys Rules Valid_rows Export_SHA256 Validated_UTC</query>
+        </search>
+        <option name="drilldown">none</option>
+        <option name="count">5</option>
+      </table>
+    </panel>
+  </row>
+  <row>
+    <panel>
+      <single>
+        <title>Selected detection rules</title>
+        <search base="validated_evidence">
+          <query>| where evidence_ok=1 AND scope=$scope|s$ AND strategy=$strategy|s$ AND ($rule|s$="ALL" OR rule_id=$rule|s$)
+| stats count AS matched dc(rule_id) AS rules sum(total_units) AS decisions sum(TP) AS TP sum(TN) AS TN sum(FP) AS FP sum(FN) AS FN sum(cross_rule_FP) AS cross_rule_FP
+| where matched&gt;0
+| eval Precision=if(TP+FP&gt;0,round(100*TP/(TP+FP),2),null()), Recall=if(TP+FN&gt;0,round(100*TP/(TP+FN),2),null()), F1=if(2*TP+FP+FN&gt;0,round(100*(2*TP)/(2*TP+FP+FN),2),null()), FPR=if(FP+TN&gt;0,round(100*FP/(FP+TN),2),null()), Accuracy=if(TP+TN+FP+FN&gt;0,round(100*(TP+TN)/(TP+TN+FP+FN),2),null())
+| table rules</query>
+        </search>
+        <option name="drilldown">none</option>
+        <option name="numberPrecision">0</option>
+        <option name="useThousandSeparators">1</option>
+      </single>
+    </panel>
+    <panel>
+      <single>
+        <title>Rule–episode decisions</title>
+        <search base="validated_evidence">
+          <query>| where evidence_ok=1 AND scope=$scope|s$ AND strategy=$strategy|s$ AND ($rule|s$="ALL" OR rule_id=$rule|s$)
+| stats count AS matched dc(rule_id) AS rules sum(total_units) AS decisions sum(TP) AS TP sum(TN) AS TN sum(FP) AS FP sum(FN) AS FN sum(cross_rule_FP) AS cross_rule_FP
+| where matched&gt;0
+| eval Precision=if(TP+FP&gt;0,round(100*TP/(TP+FP),2),null()), Recall=if(TP+FN&gt;0,round(100*TP/(TP+FN),2),null()), F1=if(2*TP+FP+FN&gt;0,round(100*(2*TP)/(2*TP+FP+FN),2),null()), FPR=if(FP+TN&gt;0,round(100*FP/(FP+TN),2),null()), Accuracy=if(TP+TN+FP+FN&gt;0,round(100*(TP+TN)/(TP+TN+FP+FN),2),null())
+| table decisions</query>
+        </search>
+        <option name="drilldown">none</option>
+        <option name="numberPrecision">0</option>
+        <option name="useThousandSeparators">1</option>
+      </single>
+    </panel>
+    <panel>
+      <single>
+        <title>Precision</title>
+        <search base="validated_evidence">
+          <query>| where evidence_ok=1 AND scope=$scope|s$ AND strategy=$strategy|s$ AND ($rule|s$="ALL" OR rule_id=$rule|s$)
+| stats count AS matched dc(rule_id) AS rules sum(total_units) AS decisions sum(TP) AS TP sum(TN) AS TN sum(FP) AS FP sum(FN) AS FN sum(cross_rule_FP) AS cross_rule_FP
+| where matched&gt;0
+| eval Precision=if(TP+FP&gt;0,round(100*TP/(TP+FP),2),null()), Recall=if(TP+FN&gt;0,round(100*TP/(TP+FN),2),null()), F1=if(2*TP+FP+FN&gt;0,round(100*(2*TP)/(2*TP+FP+FN),2),null()), FPR=if(FP+TN&gt;0,round(100*FP/(FP+TN),2),null()), Accuracy=if(TP+TN+FP+FN&gt;0,round(100*(TP+TN)/(TP+TN+FP+FN),2),null())
+| table Precision</query>
+        </search>
+        <option name="drilldown">none</option>
+        <option name="numberPrecision">0.00</option>
+        <option name="useThousandSeparators">1</option>
+        <option name="unit">%</option>
+        <option name="unitPosition">after</option>
+      </single>
+    </panel>
+    <panel>
+      <single>
+        <title>Recall</title>
+        <search base="validated_evidence">
+          <query>| where evidence_ok=1 AND scope=$scope|s$ AND strategy=$strategy|s$ AND ($rule|s$="ALL" OR rule_id=$rule|s$)
+| stats count AS matched dc(rule_id) AS rules sum(total_units) AS decisions sum(TP) AS TP sum(TN) AS TN sum(FP) AS FP sum(FN) AS FN sum(cross_rule_FP) AS cross_rule_FP
+| where matched&gt;0
+| eval Precision=if(TP+FP&gt;0,round(100*TP/(TP+FP),2),null()), Recall=if(TP+FN&gt;0,round(100*TP/(TP+FN),2),null()), F1=if(2*TP+FP+FN&gt;0,round(100*(2*TP)/(2*TP+FP+FN),2),null()), FPR=if(FP+TN&gt;0,round(100*FP/(FP+TN),2),null()), Accuracy=if(TP+TN+FP+FN&gt;0,round(100*(TP+TN)/(TP+TN+FP+FN),2),null())
+| table Recall</query>
+        </search>
+        <option name="drilldown">none</option>
+        <option name="numberPrecision">0.00</option>
+        <option name="useThousandSeparators">1</option>
+        <option name="unit">%</option>
+        <option name="unitPosition">after</option>
+      </single>
+    </panel>
+  </row>
+  <row>
+    <panel>
+      <single>
+        <title>F1 score</title>
+        <search base="validated_evidence">
+          <query>| where evidence_ok=1 AND scope=$scope|s$ AND strategy=$strategy|s$ AND ($rule|s$="ALL" OR rule_id=$rule|s$)
+| stats count AS matched dc(rule_id) AS rules sum(total_units) AS decisions sum(TP) AS TP sum(TN) AS TN sum(FP) AS FP sum(FN) AS FN sum(cross_rule_FP) AS cross_rule_FP
+| where matched&gt;0
+| eval Precision=if(TP+FP&gt;0,round(100*TP/(TP+FP),2),null()), Recall=if(TP+FN&gt;0,round(100*TP/(TP+FN),2),null()), F1=if(2*TP+FP+FN&gt;0,round(100*(2*TP)/(2*TP+FP+FN),2),null()), FPR=if(FP+TN&gt;0,round(100*FP/(FP+TN),2),null()), Accuracy=if(TP+TN+FP+FN&gt;0,round(100*(TP+TN)/(TP+TN+FP+FN),2),null())
+| table F1</query>
+        </search>
+        <option name="drilldown">none</option>
+        <option name="numberPrecision">0.00</option>
+        <option name="useThousandSeparators">1</option>
+        <option name="unit">%</option>
+        <option name="unitPosition">after</option>
+      </single>
+    </panel>
+    <panel>
+      <single>
+        <title>False-positive rate</title>
+        <search base="validated_evidence">
+          <query>| where evidence_ok=1 AND scope=$scope|s$ AND strategy=$strategy|s$ AND ($rule|s$="ALL" OR rule_id=$rule|s$)
+| stats count AS matched dc(rule_id) AS rules sum(total_units) AS decisions sum(TP) AS TP sum(TN) AS TN sum(FP) AS FP sum(FN) AS FN sum(cross_rule_FP) AS cross_rule_FP
+| where matched&gt;0
+| eval Precision=if(TP+FP&gt;0,round(100*TP/(TP+FP),2),null()), Recall=if(TP+FN&gt;0,round(100*TP/(TP+FN),2),null()), F1=if(2*TP+FP+FN&gt;0,round(100*(2*TP)/(2*TP+FP+FN),2),null()), FPR=if(FP+TN&gt;0,round(100*FP/(FP+TN),2),null()), Accuracy=if(TP+TN+FP+FN&gt;0,round(100*(TP+TN)/(TP+TN+FP+FN),2),null())
+| table FPR</query>
+        </search>
+        <option name="drilldown">none</option>
+        <option name="numberPrecision">0.00</option>
+        <option name="useThousandSeparators">1</option>
+        <option name="unit">%</option>
+        <option name="unitPosition">after</option>
+      </single>
+    </panel>
+    <panel>
+      <single>
+        <title>True-positive alerts</title>
+        <search base="validated_evidence">
+          <query>| where evidence_ok=1 AND scope=$scope|s$ AND strategy=$strategy|s$ AND ($rule|s$="ALL" OR rule_id=$rule|s$)
+| stats count AS matched dc(rule_id) AS rules sum(total_units) AS decisions sum(TP) AS TP sum(TN) AS TN sum(FP) AS FP sum(FN) AS FN sum(cross_rule_FP) AS cross_rule_FP
+| where matched&gt;0
+| eval Precision=if(TP+FP&gt;0,round(100*TP/(TP+FP),2),null()), Recall=if(TP+FN&gt;0,round(100*TP/(TP+FN),2),null()), F1=if(2*TP+FP+FN&gt;0,round(100*(2*TP)/(2*TP+FP+FN),2),null()), FPR=if(FP+TN&gt;0,round(100*FP/(FP+TN),2),null()), Accuracy=if(TP+TN+FP+FN&gt;0,round(100*(TP+TN)/(TP+TN+FP+FN),2),null())
+| table TP</query>
+        </search>
+        <option name="drilldown">none</option>
+        <option name="numberPrecision">0</option>
+        <option name="useThousandSeparators">1</option>
+      </single>
+    </panel>
+    <panel>
+      <single>
+        <title>Missed positives</title>
+        <search base="validated_evidence">
+          <query>| where evidence_ok=1 AND scope=$scope|s$ AND strategy=$strategy|s$ AND ($rule|s$="ALL" OR rule_id=$rule|s$)
+| stats count AS matched dc(rule_id) AS rules sum(total_units) AS decisions sum(TP) AS TP sum(TN) AS TN sum(FP) AS FP sum(FN) AS FN sum(cross_rule_FP) AS cross_rule_FP
+| where matched&gt;0
+| eval Precision=if(TP+FP&gt;0,round(100*TP/(TP+FP),2),null()), Recall=if(TP+FN&gt;0,round(100*TP/(TP+FN),2),null()), F1=if(2*TP+FP+FN&gt;0,round(100*(2*TP)/(2*TP+FP+FN),2),null()), FPR=if(FP+TN&gt;0,round(100*FP/(FP+TN),2),null()), Accuracy=if(TP+TN+FP+FN&gt;0,round(100*(TP+TN)/(TP+TN+FP+FN),2),null())
+| table FN</query>
+        </search>
+        <option name="drilldown">none</option>
+        <option name="numberPrecision">0</option>
+        <option name="useThousandSeparators">1</option>
+      </single>
+    </panel>
+  </row>
+  <row>
+    <panel>
+      <table>
+        <title>Selected confusion matrix | Actual class and alert outcome</title>
+        <search base="validated_evidence">
+          <query>| where evidence_ok=1 AND scope=$scope|s$ AND strategy=$strategy|s$ AND ($rule|s$="ALL" OR rule_id=$rule|s$)
+| stats count AS matched dc(rule_id) AS rules sum(total_units) AS decisions sum(TP) AS TP sum(TN) AS TN sum(FP) AS FP sum(FN) AS FN sum(cross_rule_FP) AS cross_rule_FP
+| where matched&gt;0
+| eval actual_class=split("Negative,Positive",",")
+| mvexpand actual_class
+| eval no_alert=if(actual_class="Negative",TN,FN), alert=if(actual_class="Negative",FP,TP), total=no_alert+alert, alert_rate=if(total&gt;0,round(100*alert/total,2),null())
+| table actual_class no_alert alert total alert_rate
+| rename actual_class AS "Actual class" no_alert AS "No alert" alert AS "Alert" total AS "Actual total" alert_rate AS "Alert rate (%)"</query>
+        </search>
+        <option name="drilldown">none</option>
+        <option name="count">10</option>
+        <option name="rowNumbers">false</option>
+      </table>
+    </panel>
+    <panel>
+      <chart>
+        <title>Selected error counts | Cross-rule FP is a subset of FP</title>
+        <search base="validated_evidence">
+          <query>| where evidence_ok=1 AND scope=$scope|s$ AND strategy=$strategy|s$ AND ($rule|s$="ALL" OR rule_id=$rule|s$)
+| stats count AS matched dc(rule_id) AS rules sum(total_units) AS decisions sum(TP) AS TP sum(TN) AS TN sum(FP) AS FP sum(FN) AS FN sum(cross_rule_FP) AS cross_rule_FP
+| where matched&gt;0
+| eval error_type=split("False positives,False negatives,Cross-rule false positives",",")
+| mvexpand error_type
+| eval Count=case(error_type="False positives",FP,error_type="False negatives",FN,error_type="Cross-rule false positives",cross_rule_FP)
+| table error_type Count</query>
+        </search>
+        <option name="charting.chart">column</option>
+        <option name="height">280</option>
+        <option name="charting.legend.placement">bottom</option>
+        <option name="charting.axisTitleX.visibility">collapsed</option>
+        <option name="charting.axisTitleY.visibility">collapsed</option>
+        <option name="charting.drilldown">none</option>
+        <option name="charting.chart.nullValueMode">gaps</option>
+        <option name="charting.fieldColors">{"Count":0xD97757}</option>
+      </chart>
+    </panel>
+  </row>
+  <row>
+    <panel>
+      <chart>
+        <title>Strategy comparison | Precision, recall and F1 (%)</title>
+        <search base="validated_evidence">
+          <query>| where evidence_ok=1 AND scope=$scope|s$ AND ($rule|s$="ALL" OR rule_id=$rule|s$)
+| stats count AS matched sum(TP) AS TP sum(TN) AS TN sum(FP) AS FP sum(FN) AS FN sum(cross_rule_FP) AS cross_rule_FP BY strategy
+| where matched&gt;0
+| eval Precision=if(TP+FP&gt;0,round(100*TP/(TP+FP),2),null()), Recall=if(TP+FN&gt;0,round(100*TP/(TP+FN),2),null()), F1=if(2*TP+FP+FN&gt;0,round(100*(2*TP)/(2*TP+FP+FN),2),null()), FPR=if(FP+TN&gt;0,round(100*FP/(FP+TN),2),null()), Accuracy=if(TP+TN+FP+FN&gt;0,round(100*(TP+TN)/(TP+TN+FP+FN),2),null())
+| eval ordering=case(strategy="BASELINE",1,strategy="V23_CANDIDATE",2,strategy="V24_TUNED",3,strategy="V24_SCOPED",4,strategy="HIGH_ONLY",5)
+| sort 0 ordering
+| eval strategy=case(strategy="BASELINE","Baseline",strategy="V23_CANDIDATE","V2.3 candidate",strategy="V24_TUNED","V2.4 tuned",strategy="V24_SCOPED","V2.4 scoped",strategy="HIGH_ONLY","High only")
+| table strategy Precision Recall F1</query>
+        </search>
+        <option name="charting.chart">column</option>
+        <option name="height">335</option>
+        <option name="charting.legend.placement">bottom</option>
+        <option name="charting.axisTitleX.visibility">collapsed</option>
+        <option name="charting.axisTitleY.visibility">collapsed</option>
+        <option name="charting.drilldown">none</option>
+        <option name="charting.chart.nullValueMode">gaps</option>
+        <option name="charting.axisY.minimumNumber">0</option>
+        <option name="charting.axisY.maximumNumber">100</option>
+        <option name="charting.fieldColors">{"Precision":0x4C8DDD,"Recall":0x2BBBAD,"F1":0xE0AA4B}</option>
+      </chart>
+    </panel>
+    <panel>
+      <chart>
+        <title>Strategy comparison | False positives vs false negatives</title>
+        <search base="validated_evidence">
+          <query>| where evidence_ok=1 AND scope=$scope|s$ AND ($rule|s$="ALL" OR rule_id=$rule|s$)
+| stats count AS matched sum(TP) AS TP sum(TN) AS TN sum(FP) AS FP sum(FN) AS FN sum(cross_rule_FP) AS cross_rule_FP BY strategy
+| where matched&gt;0
+| eval Precision=if(TP+FP&gt;0,round(100*TP/(TP+FP),2),null()), Recall=if(TP+FN&gt;0,round(100*TP/(TP+FN),2),null()), F1=if(2*TP+FP+FN&gt;0,round(100*(2*TP)/(2*TP+FP+FN),2),null()), FPR=if(FP+TN&gt;0,round(100*FP/(FP+TN),2),null()), Accuracy=if(TP+TN+FP+FN&gt;0,round(100*(TP+TN)/(TP+TN+FP+FN),2),null())
+| eval ordering=case(strategy="BASELINE",1,strategy="V23_CANDIDATE",2,strategy="V24_TUNED",3,strategy="V24_SCOPED",4,strategy="HIGH_ONLY",5)
+| sort 0 ordering
+| eval strategy=case(strategy="BASELINE","Baseline",strategy="V23_CANDIDATE","V2.3 candidate",strategy="V24_TUNED","V2.4 tuned",strategy="V24_SCOPED","V2.4 scoped",strategy="HIGH_ONLY","High only")
+| table strategy FP FN cross_rule_FP</query>
+        </search>
+        <option name="charting.chart">column</option>
+        <option name="height">335</option>
+        <option name="charting.legend.placement">bottom</option>
+        <option name="charting.axisTitleX.visibility">collapsed</option>
+        <option name="charting.axisTitleY.visibility">collapsed</option>
+        <option name="charting.drilldown">none</option>
+        <option name="charting.chart.nullValueMode">gaps</option>
+        <option name="charting.fieldColors">{"FP":0xE16B73,"FN":0xE0AA4B,"cross_rule_FP":0x90A9C3}</option>
+      </chart>
+    </panel>
+  </row>
+  <row>
+    <panel>
+      <chart>
+        <title>Strategy comparison | False-positive rate (%)</title>
+        <search base="validated_evidence">
+          <query>| where evidence_ok=1 AND scope=$scope|s$ AND ($rule|s$="ALL" OR rule_id=$rule|s$)
+| stats count AS matched sum(TP) AS TP sum(TN) AS TN sum(FP) AS FP sum(FN) AS FN sum(cross_rule_FP) AS cross_rule_FP BY strategy
+| where matched&gt;0
+| eval Precision=if(TP+FP&gt;0,round(100*TP/(TP+FP),2),null()), Recall=if(TP+FN&gt;0,round(100*TP/(TP+FN),2),null()), F1=if(2*TP+FP+FN&gt;0,round(100*(2*TP)/(2*TP+FP+FN),2),null()), FPR=if(FP+TN&gt;0,round(100*FP/(FP+TN),2),null()), Accuracy=if(TP+TN+FP+FN&gt;0,round(100*(TP+TN)/(TP+TN+FP+FN),2),null())
+| eval ordering=case(strategy="BASELINE",1,strategy="V23_CANDIDATE",2,strategy="V24_TUNED",3,strategy="V24_SCOPED",4,strategy="HIGH_ONLY",5)
+| sort 0 ordering
+| eval strategy=case(strategy="BASELINE","Baseline",strategy="V23_CANDIDATE","V2.3 candidate",strategy="V24_TUNED","V2.4 tuned",strategy="V24_SCOPED","V2.4 scoped",strategy="HIGH_ONLY","High only")
+| table strategy FPR</query>
+        </search>
+        <option name="charting.chart">column</option>
+        <option name="height">275</option>
+        <option name="charting.legend.placement">bottom</option>
+        <option name="charting.axisTitleX.visibility">collapsed</option>
+        <option name="charting.axisTitleY.visibility">collapsed</option>
+        <option name="charting.drilldown">none</option>
+        <option name="charting.chart.nullValueMode">gaps</option>
+        <option name="charting.fieldColors">{"FPR":0xE16B73}</option>
+      </chart>
+    </panel>
+    <panel>
+      <chart>
+        <title>Strategy comparison | True-positive detections</title>
+        <search base="validated_evidence">
+          <query>| where evidence_ok=1 AND scope=$scope|s$ AND ($rule|s$="ALL" OR rule_id=$rule|s$)
+| stats count AS matched sum(TP) AS TP sum(TN) AS TN sum(FP) AS FP sum(FN) AS FN sum(cross_rule_FP) AS cross_rule_FP BY strategy
+| where matched&gt;0
+| eval Precision=if(TP+FP&gt;0,round(100*TP/(TP+FP),2),null()), Recall=if(TP+FN&gt;0,round(100*TP/(TP+FN),2),null()), F1=if(2*TP+FP+FN&gt;0,round(100*(2*TP)/(2*TP+FP+FN),2),null()), FPR=if(FP+TN&gt;0,round(100*FP/(FP+TN),2),null()), Accuracy=if(TP+TN+FP+FN&gt;0,round(100*(TP+TN)/(TP+TN+FP+FN),2),null())
+| eval ordering=case(strategy="BASELINE",1,strategy="V23_CANDIDATE",2,strategy="V24_TUNED",3,strategy="V24_SCOPED",4,strategy="HIGH_ONLY",5)
+| sort 0 ordering
+| eval strategy=case(strategy="BASELINE","Baseline",strategy="V23_CANDIDATE","V2.3 candidate",strategy="V24_TUNED","V2.4 tuned",strategy="V24_SCOPED","V2.4 scoped",strategy="HIGH_ONLY","High only")
+| table strategy TP</query>
+        </search>
+        <option name="charting.chart">column</option>
+        <option name="height">275</option>
+        <option name="charting.legend.placement">bottom</option>
+        <option name="charting.axisTitleX.visibility">collapsed</option>
+        <option name="charting.axisTitleY.visibility">collapsed</option>
+        <option name="charting.drilldown">none</option>
+        <option name="charting.chart.nullValueMode">gaps</option>
+        <option name="charting.fieldColors">{"TP":0x2BBBAD}</option>
+      </chart>
+    </panel>
+  </row>
+  <row>
+    <panel>
+      <chart>
+        <title>Selected strategy | F1 by detection rule (%)</title>
+        <search base="validated_evidence">
+          <query>| where evidence_ok=1 AND scope=$scope|s$ AND strategy=$strategy|s$ AND ($rule|s$="ALL" OR rule_id=$rule|s$)
+| eval Precision=if(TP+FP&gt;0,round(100*TP/(TP+FP),2),null()), Recall=if(TP+FN&gt;0,round(100*TP/(TP+FN),2),null()), F1=if(2*TP+FP+FN&gt;0,round(100*(2*TP)/(2*TP+FP+FN),2),null()), FPR=if(FP+TN&gt;0,round(100*FP/(FP+TN),2),null()), Accuracy=if(TP+TN+FP+FN&gt;0,round(100*(TP+TN)/(TP+TN+FP+FN),2),null())
+| sort 0 rule_id
+| table rule_id F1</query>
+        </search>
+        <option name="charting.chart">column</option>
+        <option name="height">340</option>
+        <option name="charting.legend.placement">bottom</option>
+        <option name="charting.axisTitleX.visibility">collapsed</option>
+        <option name="charting.axisTitleY.visibility">collapsed</option>
+        <option name="charting.drilldown">none</option>
+        <option name="charting.chart.nullValueMode">gaps</option>
+        <option name="charting.axisY.minimumNumber">0</option>
+        <option name="charting.axisY.maximumNumber">100</option>
+        <option name="charting.fieldColors">{"F1":0xE0AA4B}</option>
+      </chart>
+    </panel>
+    <panel>
+      <chart>
+        <title>Selected strategy | Errors by detection rule</title>
+        <search base="validated_evidence">
+          <query>| where evidence_ok=1 AND scope=$scope|s$ AND strategy=$strategy|s$ AND ($rule|s$="ALL" OR rule_id=$rule|s$)
+| sort 0 rule_id
+| table rule_id FP FN cross_rule_FP</query>
+        </search>
+        <option name="charting.chart">column</option>
+        <option name="height">340</option>
+        <option name="charting.legend.placement">bottom</option>
+        <option name="charting.axisTitleX.visibility">collapsed</option>
+        <option name="charting.axisTitleY.visibility">collapsed</option>
+        <option name="charting.drilldown">none</option>
+        <option name="charting.chart.nullValueMode">gaps</option>
+        <option name="charting.fieldColors">{"FP":0xE16B73,"FN":0xE0AA4B,"cross_rule_FP":0x90A9C3}</option>
+      </chart>
+    </panel>
+  </row>
+  <row>
+    <panel>
+      <chart>
+        <title>Selected strategy | Precision and recall by rule (%)</title>
+        <search base="validated_evidence">
+          <query>| where evidence_ok=1 AND scope=$scope|s$ AND strategy=$strategy|s$ AND ($rule|s$="ALL" OR rule_id=$rule|s$)
+| eval Precision=if(TP+FP&gt;0,round(100*TP/(TP+FP),2),null()), Recall=if(TP+FN&gt;0,round(100*TP/(TP+FN),2),null()), F1=if(2*TP+FP+FN&gt;0,round(100*(2*TP)/(2*TP+FP+FN),2),null()), FPR=if(FP+TN&gt;0,round(100*FP/(FP+TN),2),null()), Accuracy=if(TP+TN+FP+FN&gt;0,round(100*(TP+TN)/(TP+TN+FP+FN),2),null())
+| sort 0 rule_id
+| table rule_id Precision Recall</query>
+        </search>
+        <option name="charting.chart">column</option>
+        <option name="height">365</option>
+        <option name="charting.legend.placement">bottom</option>
+        <option name="charting.axisTitleX.visibility">collapsed</option>
+        <option name="charting.axisTitleY.visibility">collapsed</option>
+        <option name="charting.drilldown">none</option>
+        <option name="charting.chart.nullValueMode">gaps</option>
+        <option name="charting.axisY.minimumNumber">0</option>
+        <option name="charting.axisY.maximumNumber">100</option>
+        <option name="charting.fieldColors">{"Precision":0x4C8DDD,"Recall":0x2BBBAD}</option>
+      </chart>
+    </panel>
+  </row>
+  <row>
+    <panel>
+      <table>
+        <title>Detection engineering workbench | Lowest F1 first</title>
+        <search base="validated_evidence">
+          <query>| where evidence_ok=1 AND scope=$scope|s$ AND strategy=$strategy|s$ AND ($rule|s$="ALL" OR rule_id=$rule|s$)
+| eval Precision=if(TP+FP&gt;0,round(100*TP/(TP+FP),2),null()), Recall=if(TP+FN&gt;0,round(100*TP/(TP+FN),2),null()), F1=if(2*TP+FP+FN&gt;0,round(100*(2*TP)/(2*TP+FP+FN),2),null()), FPR=if(FP+TN&gt;0,round(100*FP/(FP+TN),2),null()), Accuracy=if(TP+TN+FP+FN&gt;0,round(100*(TP+TN)/(TP+TN+FP+FN),2),null())
+| sort 0 F1 rule_id
+| table rule_id detection_name attack_association telemetry_family total_units TP TN FP FN cross_rule_FP Precision Recall F1 FPR Accuracy status
+| rename rule_id AS Rule detection_name AS Detection attack_association AS ATTACK_Association telemetry_family AS Telemetry total_units AS Decisions cross_rule_FP AS Cross_rule_FP</query>
+        </search>
+        <option name="drilldown">none</option>
+        <option name="count">25</option>
+        <option name="rowNumbers">false</option>
+        <option name="wrap">true</option>
+      </table>
+    </panel>
+  </row>
+  <row>
+    <panel>
+      <chart>
+        <title>Legacy regression | 5 event-level rules, 1,000 events per rule</title>
+        <search base="validated_evidence">
+          <query>| where evidence_ok=1 AND scope="LEGACY_1000" AND strategy="REGRESSION"
+| eval Precision=if(TP+FP&gt;0,round(100*TP/(TP+FP),2),null()), Recall=if(TP+FN&gt;0,round(100*TP/(TP+FN),2),null()), F1=if(2*TP+FP+FN&gt;0,round(100*(2*TP)/(2*TP+FP+FN),2),null()), FPR=if(FP+TN&gt;0,round(100*FP/(FP+TN),2),null()), Accuracy=if(TP+TN+FP+FN&gt;0,round(100*(TP+TN)/(TP+TN+FP+FN),2),null())
+| sort 0 rule_id
+| table rule_id Precision Recall F1</query>
+        </search>
+        <option name="charting.chart">column</option>
+        <option name="height">335</option>
+        <option name="charting.legend.placement">bottom</option>
+        <option name="charting.axisTitleX.visibility">collapsed</option>
+        <option name="charting.axisTitleY.visibility">collapsed</option>
+        <option name="charting.drilldown">none</option>
+        <option name="charting.chart.nullValueMode">gaps</option>
+        <option name="charting.axisY.minimumNumber">0</option>
+        <option name="charting.axisY.maximumNumber">100</option>
+        <option name="charting.fieldColors">{"Precision":0x4C8DDD,"Recall":0x2BBBAD,"F1":0xE0AA4B}</option>
+      </chart>
+    </panel>
+    <panel>
+      <table>
+        <title>Legacy regression | Actual V2.4 event-level matrices</title>
+        <search base="validated_evidence">
+          <query>| where evidence_ok=1 AND scope="LEGACY_1000" AND strategy="REGRESSION"
+| eval Precision=if(TP+FP&gt;0,round(100*TP/(TP+FP),2),null()), Recall=if(TP+FN&gt;0,round(100*TP/(TP+FN),2),null()), F1=if(2*TP+FP+FN&gt;0,round(100*(2*TP)/(2*TP+FP+FN),2),null()), FPR=if(FP+TN&gt;0,round(100*FP/(FP+TN),2),null()), Accuracy=if(TP+TN+FP+FN&gt;0,round(100*(TP+TN)/(TP+TN+FP+FN),2),null())
+| sort 0 rule_id
+| table rule_id detection_name attack_association total_units TP TN FP FN Precision Recall F1 FPR status</query>
+        </search>
+        <option name="drilldown">none</option>
+        <option name="count">5</option>
+        <option name="wrap">true</option>
+      </table>
+    </panel>
+  </row>
+  <row>
+    <panel>
+      <html>
+        <h3>Reading this dashboard</h3>
+        <p>The scope and strategy selectors apply to episode evaluation; legacy regression remains separate. Strategy comparison panels intentionally show every strategy for the selected scope and rule. Cross-scope rows overlap and must not be added. ATT&amp;CK associations are behavioral hypotheses. This view consumes summary-level synthetic lab evidence only; live alerts, host activity and incident timelines require a separate event-level data source.</p>
+      </html>
+    </panel>
+  </row>
+</form>

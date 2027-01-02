@@ -60,6 +60,12 @@ The following micro-aggregates are based on the integrated all-episode oracle (2
 
 Scoped corroboration is expected to reduce cross-rule overlap compared with generic corroboration, but loses some recall. On the challenge-only oracle, scoped F1 (64.62%) does not exceed the V2.3 candidate (66.07%). The challenge cases are authored synthetic fixtures, not an independent enterprise holdout. Strict labels may classify plausible cross-rule alerts as false positives.
 
+## Native Splunk SOC Detection Validation Dashboard
+
+[Deployment and execution guide](dashboard/README.md) · [Classic Simple XML source](dashboard/sentinel_x_soc_validation.xml) · [Actual-export lookup preparation utility](tools/prepare_dashboard_data.py)
+
+The dashboard source includes eight KPI panels, nine charts, a confusion matrix, per-rule ATT&CK workbench table, separate legacy regression and three filters (scope, strategy, detection rule). It reads only an enriched, validator-accepted operator CSV; it does not read the frozen reference. **Runtime installation and rendering are pending the V2.4 lab execution and validated actual export.** This is a synthetic lab validation dashboard, not a production incident feed.
+
 ## Reproduce the V2.4 checkpoint
 
 ### Offline QA — Python 3.8+ (standard library only)
@@ -97,7 +103,8 @@ No network exposure, local admin permissions or credential sharing is needed for
 - [x] Visual Analytics report, eight charts, data lineage and decision workflow
 - [ ] Execute V2.4 Master SPL in the operator's Splunk and archive the complete actual export
 - [ ] Compare all 630 rows, investigate warnings or differences, publish measured report
-- [ ] Build evidence-backed SOC dashboard and test on independent real-source mappings before any production claim
+- [x] Prepare native Splunk dashboard source, actual-only lookup gate and offline tests
+- [ ] Install and verify the dashboard against actual V2.4 output in Splunk; test on independent real-source mappings before any production claim
 
 ## Limitations
 
