@@ -1,7 +1,7 @@
 # SENTINEL-X | Splunk Detection Engineering Lab
 
 **Author:** Stylianos (Stelios) Partsinevelos · PARTSI14  
-**Current checkpoint:** V2.4 — offline QA passed; Splunk runtime verification pending · 2 January 2027  
+**Current checkpoint:** V2.4 — 630 operator-exported Splunk rows validated; dashboard installation pending · 2 January 2027  
 **Scope:** Defensive, synthetic, reproducible detection engineering portfolio.
 
 SENTINEL-X develops and evaluates 30 behavior-based Splunk SPL detection hypotheses associated with MITRE ATT&CK techniques. The lab tests detection strategies, false positives, context-aware triage and reproducible validation without executing attacks, accessing production data or changing security settings.
@@ -12,23 +12,23 @@ SENTINEL-X develops and evaluates 30 behavior-based Splunk SPL detection hypothe
 |---|---|---|
 | V2.2.3 | [Authentication notebook](lab/authentication-validation.md) | Three initial functional rule checks |
 | V2.3 | [Actual Splunk CSV](lab/v2.3/Splunk_Actual_Results.csv) · [Validation report](lab/v2.3/SENTINEL-X_V2.3_Validation_Report.md) | 230 exported rows; arithmetic, keys and historical SHA-256 verified |
-| V2.4 | [Master SPL](lab/v2.4/SENTINEL-X_V2.4_Master_SPL.txt) · [Offline oracle](lab/v2.4/SENTINEL-X_V2.4_Expected_Reference.csv) | 630 expected rows verified offline; actual V2.4 CSV **not yet available** |
+| V2.4 | [Master SPL](lab/v2.4/SENTINEL-X_V2.4_Master_SPL.txt) · [Offline oracle](lab/v2.4/SENTINEL-X_V2.4_Expected_Reference.csv) · [Actual Splunk CSV](lab/v2.4/Splunk_Actual_Results.csv) · [Measured report](lab/v2.4/SENTINEL-X_V2.4_Validation_Report.md) | 630 actual rows; 5 STABLE, 625 PASS; zero discrepancies |
 
-V2.3 is the latest lab-operator-supplied runtime evidence. V2.4 is the next execution target, not a measured release. The offline Python replay reconstructs 475 synthetic episodes (4,486 records) and matches all 625 episode-level oracle rows. Five legacy event-level rows are compared to the V2.3 export; the existing Splunk lookup still needs to be replayed. The two evaluation units must remain separate.
+V2.4 is the latest lab-operator-supplied runtime evidence. All 630 exported rows match the frozen oracle and recomputed metrics. The offline Python replay reconstructs 475 synthetic episodes (4,486 records); the five legacy event-level rows are kept separate. The original export was archived byte-for-byte, but its Splunk job messages were not independently inspected.
 
 ## Visual Analytics
 
-[Open the full Visual Analytics report](docs/VISUAL_ANALYTICS.md) — **eight detailed charts** and two workflow diagrams covering measured V2.3 evidence and offline V2.4 expectations, including a 25-rule × five-strategy F1 heatmap, cross-rule false positives, challenge diagnostics and confusion matrices.
+[Open Visual Analytics](docs/VISUAL_ANALYTICS.md) — **15 detailed charts** (seven measured V2.4, two historical V2.3, six archived V2.4 expected) and two workflow diagrams.
 
-### Measured V2.3 regression
+### Measured V2.4 strategy performance
 
-![Measured Splunk V2.3 precision, recall, F1 and error counts for five legacy detection rules.](docs/visuals/01-v23-measured-legacy.svg)
+![Measured V2.4 precision, recall, F1 and separately scaled FPR for all five strategies.](docs/visuals/03-v24-measured-strategies.svg)
 
-### Offline V2.4 strategy expectations
+### Measured V2.4 rule-level F1 heatmap
 
-![Expected V2.4 strategy precision, recall, F1 and false-positive rates, not actual Splunk measurements.](docs/visuals/03-v24-expected-strategies.svg)
+![Measured V2.4 F1 by detection rule and strategy.](docs/visuals/06-v24-measured-rule-heatmap.svg)
 
-[See all figures, interpretations and the reproducible chart generator](docs/VISUAL_ANALYTICS.md).
+[Full measured report](lab/v2.4/SENTINEL-X_V2.4_Validation_Report.md) · [All figures and reproducibility](docs/VISUAL_ANALYTICS.md).
 
 ## Lab architecture
 
@@ -38,7 +38,7 @@ flowchart LR
     C[475 synthetic episodes] --> D[4,486 observation and context records]
     D --> E[Window aggregation and features]
     E --> F[25 integrated rules and 5 strategies]
-    B --> G[630 expected result keys]
+    B --> G[630 actual result keys]
     F --> G
     H[Frozen offline reference] --> I[CSV comparison and metric audit]
     G --> I
@@ -46,9 +46,9 @@ flowchart LR
 
 [Rule catalog and ATT&CK associations](lab/v2.4/RULE_CATALOG.md) · [V2.4 validation plan](lab/v2.4/SENTINEL-X_V2.4_Validation_Plan.md)
 
-## Expected strategy comparison — offline, not Splunk measurements
+## Measured strategy comparison — operator-exported Splunk results
 
-The following micro-aggregates are based on the integrated all-episode oracle (25 rules × 475 episodes per strategy). No legacy-event metrics are pooled into this table.
+The following micro-aggregates are based on the integrated all-episode actual CSV (25 rules × 475 episodes per strategy). No legacy-event metrics are pooled into this table.
 
 | Strategy | TP | FP | FN | Precision | Recall | F1 | Cross-rule FP |
 |---|---:|---:|---:|---:|---:|---:|---:|
@@ -58,13 +58,13 @@ The following micro-aggregates are based on the integrated all-episode oracle (2
 | V2.4 scoped | 201 | 110 | 37 | 64.63% | 84.45% | 73.22% | 7 |
 | High only | 102 | 53 | 136 | 65.81% | 42.86% | 51.91% | 0 |
 
-Scoped corroboration is expected to reduce cross-rule overlap compared with generic corroboration, but loses some recall. On the challenge-only oracle, scoped F1 (64.62%) does not exceed the V2.3 candidate (66.07%). The challenge cases are authored synthetic fixtures, not an independent enterprise holdout. Strict labels may classify plausible cross-rule alerts as false positives.
+Scoped corroboration reduced cross-rule overlap compared with generic corroboration, but loses some recall. On the challenge-only export, scoped F1 (64.62%) does not exceed the V2.3 candidate (66.07%). The challenge cases are authored synthetic fixtures, not an independent enterprise holdout. Strict labels may classify plausible cross-rule alerts as false positives.
 
 ## Native Splunk SOC Detection Validation Dashboard
 
 [Deployment and execution guide](dashboard/README.md) · [Classic Simple XML source](dashboard/sentinel_x_soc_validation.xml) · [Actual-export lookup preparation utility](tools/prepare_dashboard_data.py)
 
-The dashboard source includes eight KPI panels, nine charts, a confusion matrix, per-rule ATT&CK workbench table, separate legacy regression and three filters (scope, strategy, detection rule). It reads only an enriched, validator-accepted operator CSV; it does not read the frozen reference. **Runtime installation and rendering are pending the V2.4 lab execution and validated actual export.** This is a synthetic lab validation dashboard, not a production incident feed.
+The dashboard source includes eight KPI panels, nine charts, a confusion matrix, per-rule ATT&CK workbench table, separate legacy regression and three filters (scope, strategy, detection rule). It reads only an enriched, validator-accepted operator CSV; it does not read the frozen reference. **The actual CSV is validated and the private lookup prepared; native installation and rendering still need verification in Splunk.** This is a synthetic lab validation dashboard, not a production incident feed.
 
 ## Reproduce the V2.4 checkpoint
 
@@ -100,9 +100,10 @@ No network exposure, local admin permissions or credential sharing is needed for
 - [x] V2.3 operator-exported 230-row benchmark, archived with hash
 - [x] V2.4 integrated synthetic Master SPL and frozen expected oracle
 - [x] Offline replay, comparison utility, regression tests and updated ATT&CK catalog
-- [x] Visual Analytics report, eight charts, data lineage and decision workflow
-- [ ] Execute V2.4 Master SPL in the operator's Splunk and archive the complete actual export
-- [ ] Compare all 630 rows, investigate warnings or differences, publish measured report
+- [x] Visual Analytics report, 15 charts, data lineage and decision workflow
+- [x] Execute V2.4 Master SPL in the operator's Splunk and archive the complete actual export
+- [x] Compare all 630 rows and publish measured report; no differences found
+- [ ] Inspect and retain Splunk job messages (not independently available)
 - [x] Prepare native Splunk dashboard source, actual-only lookup gate and offline tests
 - [ ] Install and verify the dashboard against actual V2.4 output in Splunk; test on independent real-source mappings before any production claim
 

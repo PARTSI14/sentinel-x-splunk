@@ -1,6 +1,6 @@
 # SENTINEL-X — Visual Analytics
 
-**Evidence status:** V2.3 = archived operator-supplied Splunk lab export. V2.4 = frozen offline expected reference, verified by Python replay but **not yet executed in Splunk**. These are synthetic laboratory cases, not enterprise telemetry or measured production effectiveness.
+**Evidence status:** V2.3 = archived operator-supplied Splunk lab export. V2.4 = archived operator-supplied Splunk lab export (630 rows, zero reference differences), with the frozen offline expected reference retained independently. These are synthetic laboratory cases, not enterprise telemetry or measured production effectiveness.
 
 This report separates event-based legacy regression, V2.3 normalized fixture tests and V2.4 integrated episode decisions. Click any chart to inspect its full-resolution vector image.
 
@@ -22,7 +22,7 @@ flowchart TD
   end
   L3 --> R[630 result keys]
   E7 --> R
-  R --> B[Actual Statistics CSV: pending Splunk execution]
+  R --> B[Actual Statistics CSV: 630 rows exported]
   O[Frozen offline reference: 630 expected rows] --> C[Independent CSV validator]
   B --> C
   C --> D{Counts, status, metrics and oracle match?}
@@ -60,7 +60,53 @@ flowchart TD
 
 All strategies are compared on the same relevant cases. A verified approval record is only simulated contextual evidence; it does not prove benign behavior. The full predicates are in the [Master SPL](../lab/v2.4/SENTINEL-X_V2.4_Master_SPL.txt).
 
-## 3. Measured V2.3 results
+## 3. Measured V2.4 results — latest evidence
+
+[Validation report](../lab/v2.4/SENTINEL-X_V2.4_Validation_Report.md) · [Original actual CSV](../lab/v2.4/Splunk_Actual_Results.csv). All 630 exported rows passed the independent reference/metric comparison; these figures are generated directly from that operator export. Job messages were not independently inspected.
+
+### Legacy regression
+
+![V2.4 measured legacy regression](visuals/01-v24-measured-legacy.svg)
+
+Five legacy event-level results remain stable against V2.3; do not combine them with episode metrics.
+
+### Strategy trade-offs
+
+![Measured five-strategy comparison](visuals/03-v24-measured-strategies.svg)
+
+Scoped has the best pooled F1 in this synthetic benchmark (73.22%), while tuned has higher recall (87.82% versus 84.45%).
+
+### Cross-rule overlap and errors
+
+![Measured false positives and false negatives](visuals/04-v24-measured-errors.svg)
+
+Compared with tuned, scoped reduces cross-rule FP from 43 to 7, and all FP from 150 to 110, but raises FN from 29 to 37.
+
+### Challenge subset
+
+![Measured all and challenge F1 comparison](visuals/05-v24-measured-challenge.svg)
+
+Scoped does not outperform the V2.3-style candidate on the authored challenge cases (64.62% versus 66.07%).
+
+### Per-rule heatmap
+
+![Measured rule-strategy F1 heatmap](visuals/06-v24-measured-rule-heatmap.svg)
+
+Compare all 25 new rule families and the five strategies.
+
+### Confusion matrices
+
+![Measured scoped confusion matrices](visuals/07-v24-measured-confusion.svg)
+
+Separate integrated all and challenge matrices; classes are normalized separately. Negatives are rule-specific labels.
+
+### Intended-suite challenge diagnostics
+
+![Measured challenge precision, recall, F1, FP and FN by rule](visuals/08-v24-measured-rule-challenge.svg)
+
+Only 11 intended-suite challenge episodes per rule; SX008, SX022 and SX029 are notable weak points.
+
+## 4. Historical measured V2.3 results
 
 ### Legacy event-level regression (SX001–SX005)
 
@@ -74,7 +120,7 @@ All strategies are compared on the same relevant cases. A verified approval reco
 
 The measured V2.3 candidate improves recall (86.30%) and F1 (72.83%) versus its baseline, but also produces a higher FPR (51.39%). High-only triage has higher precision (74.07%) and substantially lower recall (36.53%). These are results on the 435 designed fixture cases, not production alert rates. See the [archived CSV](../lab/v2.3/Splunk_Actual_Results.csv) and [validation report](../lab/v2.3/SENTINEL-X_V2.3_Validation_Report.md) for all 230 rows and exact values.
 
-## 4. Expected V2.4 integrated episode performance
+## 5. Archived expected V2.4 integrated episode performance
 
 ### Strategy trade-offs
 
@@ -94,7 +140,7 @@ Scoped changes the expected alert count from 150 FP / 29 FN to 110 FP / 37 FN re
 
 On the challenge subset, scoped yields an expected F1 of 64.62%, below the V2.3-style candidate (66.07%). That distinction is important: the pooled result is not proof of a generally better detector. Challenge cases are a subset of the full cases, and all are synthetic, authored fixtures.
 
-## 5. Per-rule analysis
+## 6. Archived expected per-rule analysis
 
 ### Detection-level F1 heatmap
 
@@ -114,9 +160,9 @@ The all-episode matrix contains 201 TP, 11,527 TN, 110 FP and 37 FN. On the chal
 
 This is the intended-suite challenge view (11 episodes per rule), not the all-rule integrated matrix. It exposes small denominators and error counts that would otherwise be hidden by micro-averages. In particular, SX008, SX022 and SX029 have expected F1 of 50.0% under this strategy and deserve follow-up review in the lab.
 
-## 6. Reproducibility and metrics
+## 7. Reproducibility and metrics
 
-Charts are derived directly from versioned result CSVs, not hand-entered data. The generator is [tools/generate_visuals.py](../tools/generate_visuals.py) and the frozen input tables are [V2.3 actual](../lab/v2.3/Splunk_Actual_Results.csv) and [V2.4 expected](../lab/v2.4/SENTINEL-X_V2.4_Expected_Reference.csv). It checks the historical SHA-256, source row counts and V2.4 reference audit before rendering.
+Charts are derived directly from versioned result CSVs, not hand-entered data. The generator is [tools/generate_visuals.py](../tools/generate_visuals.py) and the frozen input tables are [V2.3 actual](../lab/v2.3/Splunk_Actual_Results.csv), [V2.4 actual](../lab/v2.4/Splunk_Actual_Results.csv) and [V2.4 expected](../lab/v2.4/SENTINEL-X_V2.4_Expected_Reference.csv). It checks the historical SHA-256, source row counts, V2.4 reference audit, actual SHA-256 and actual/reference agreement before rendering.
 
 ```sh
 python -m pip install matplotlib
@@ -133,4 +179,4 @@ python tools/generate_visuals.py
 
 Pooled metrics are micro-averaged from summed confusion counts within one scope and one strategy. Percentages in figures are rounded for readability; the CSVs retain their original reported precision. Undefined ratios are shown as unavailable rather than converted to zero. The chart titles distinguish measured from offline expected evidence.
 
-**Runtime gate:** Once the complete actual V2.4 Statistics export is available, audit it against the reference, review Splunk search messages, publish measured charts separately, and use that evidence for the final Splunk dashboard. Offline expectation figures should remain archived for comparison.
+**Runtime gate:** The actual V2.4 Statistics export has been validated and measured figures are archived independently of the expected figures. Native dashboard installation and inspection of Splunk job messages remain pending.

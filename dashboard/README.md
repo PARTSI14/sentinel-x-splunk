@@ -1,6 +1,6 @@
 # SENTINEL-X SOC Detection Validation Dashboard — Splunk Enterprise
 
-**Deployment status:** Native Classic Simple XML source prepared; offline checks passed; installation and V2.4 runtime evidence pending. This is a synthetic SOC detection-engineering validation dashboard, **not** a production SOC incident feed. It deliberately does not read the Expected Reference CSV.
+**Deployment status:** Native Classic Simple XML source prepared; offline checks passed; V2.4 operator CSV validated; private enriched lookup prepared; installation and rendering pending. This is a synthetic SOC detection-engineering validation dashboard, **not** a production SOC incident feed. It deliberately does not read the Expected Reference CSV.
 
 ## Dashboard features
 
@@ -23,11 +23,11 @@ In the isolated **Search & Reporting** app, use **All time**. The first read-onl
 
 Expected checkpoint prerequisite: 1,000 rows and 1,000 unique event numbers. If unavailable, restore the original lookup from the earlier lab (do not substitute the expected reference or guess a replacement). Then copy the complete [V2.4 Master SPL](../lab/v2.4/SENTINEL-X_V2.4_Master_SPL.txt) into Search and run it as a single historical search. Wait for completion, inspect search-job messages for timeouts, missing lookup, truncation or other warnings, and export every Statistics row to CSV. Name the original export `SENTINEL-X_V2.4_Actual_Results.csv`.
 
-Expected row count is 630 (5 `STABLE`, 625 `PASS`), but these are expectations, not completed Splunk results. If the run produces fewer rows or divergences, preserve the actual output and search warnings and investigate the cause. Never replace differences with the expected file.
+The archived [actual V2.4 export](../lab/v2.4/Splunk_Actual_Results.csv) has 630 rows (5 `STABLE`, 625 `PASS`), matching the oracle. For any new run, expect the same row count. If the run produces fewer rows or divergences, preserve the actual output and search warnings and investigate the cause. Never replace differences with the expected file.
 
 ## 2. Verify and prepare the dashboard data
 
-From the cloned/downloaded repository directory (the `v2.4-validation-checkpoint` branch), run these local commands, replacing the path with the actual exported file if necessary:
+For the archived V2.4 run, the private lookup has already been prepared. To reproduce it from the cloned/downloaded repository directory (the `v2.4-validation-checkpoint` branch), run these local commands, replacing the path with the actual exported file if necessary:
 
 ```powershell
 py -3 tools/validate_v24.py "SENTINEL-X_V2.4_Actual_Results.csv"
@@ -73,13 +73,16 @@ python -m unittest discover -s tests -v
 
 ## 5. Final runtime acceptance gate
 
-- [ ] Execute the unmodified V2.4 Master SPL in the real lab.
-- [ ] Review the Splunk job status/messages; retain raw operator CSV and hash.
-- [ ] Validate all 630 actual rows and record differences, if any.
-- [ ] Generate and upload the private actual-results lookup.
+- [x] Execute the unmodified V2.4 Master SPL in the real lab.
+- [x] Retain the original operator CSV and hash.
+- [ ] Review the Splunk job status/messages (not independently inspected).
+- [x] Validate all 630 actual rows; zero differences.
+- [x] Generate the private actual-results lookup.
+- [ ] Upload the private lookup into Splunk.
 - [ ] Import the dashboard in the isolated lab.
 - [ ] Verify `READY` status, all charts, filters and separate legacy panel in the real Splunk renderer.
-- [ ] Update the measured report and publish only approved aggregate evidence; merge the draft PR after verification.
+- [x] Publish measured report and approved aggregate source and figures.
+- [ ] Merge the draft PR after dashboard verification.
 
 The dashboard is a validated-summary view. Time series, incident investigation, host/IP attribution and live alert workflows require a distinct event-level alert dataset and are outside this summary export. They must not be invented from the 630 summary rows.
 
