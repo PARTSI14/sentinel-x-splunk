@@ -179,4 +179,4 @@ python tools/generate_visuals.py
 
 Pooled metrics are micro-averaged from summed confusion counts within one scope and one strategy. Percentages in figures are rounded for readability; the CSVs retain their original reported precision. Undefined ratios are shown as unavailable rather than converted to zero. The chart titles distinguish measured from offline expected evidence.
 
-**Runtime gate:** The actual V2.4 Statistics export has been validated and measured figures are archived independently of the expected figures. Native dashboard installation and inspection of Splunk job messages remain pending.
+**Runtime gate:** The actual V2.4 Statistics export has been validated and measured figures are archived independently of the expected figures. The native dashboard was installed and passed functional acceptance checks in the operator’s lab (including the full nine-page PDF review and three filter spot checks). Inspection of the original Splunk job messages remains pending. See the [validation report](../lab/v2.4/SENTINEL-X_V2.4_Validation_Report.md) for the details.

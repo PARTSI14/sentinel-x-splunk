@@ -1,7 +1,7 @@
 # SENTINEL-X | Splunk Detection Engineering Lab
 
 **Author:** Stylianos (Stelios) Partsinevelos · PARTSI14  
-**Current checkpoint:** V2.4 — 630 operator-exported Splunk rows validated; dashboard installation pending · 2 January 2027  
+**Current checkpoint:** V2.4 — 630 operator-exported Splunk rows validated; native dashboard functional checks passed · 2 January 2027  
 **Scope:** Defensive, synthetic, reproducible detection engineering portfolio.
 
 SENTINEL-X develops and evaluates 30 behavior-based Splunk SPL detection hypotheses associated with MITRE ATT&CK techniques. The lab tests detection strategies, false positives, context-aware triage and reproducible validation without executing attacks, accessing production data or changing security settings.
@@ -64,7 +64,7 @@ Scoped corroboration reduced cross-rule overlap compared with generic corroborat
 
 [Deployment and execution guide](dashboard/README.md) · [Classic Simple XML source](dashboard/sentinel_x_soc_validation.xml) · [Actual-export lookup preparation utility](tools/prepare_dashboard_data.py)
 
-The dashboard source includes eight KPI panels, nine charts, a confusion matrix, per-rule ATT&CK workbench table, separate legacy regression and three filters (scope, strategy, detection rule). It reads only an enriched, validator-accepted operator CSV; it does not read the frozen reference. **The actual CSV is validated and the private lookup prepared; native installation and rendering still need verification in Splunk.** This is a synthetic lab validation dashboard, not a production incident feed.
+The dashboard source includes eight KPI panels, nine charts, a confusion matrix, per-rule ATT&CK workbench table, separate legacy regression and three filters (scope, strategy, detection rule). It reads only an enriched, validator-accepted operator CSV; it does not read the frozen reference. **The dashboard was installed in the operator’s Splunk lab and passed the evidence gate, rendering review and three filter spot checks.** All eight KPIs, nine charts and four tables were present in the operator-supplied nine-page PDF. The 25 selected rule rows and five legacy rows were numerically cross-checked against the original CSV with zero differences. The PDF has abbreviated labels on dense rule charts; the linked SVGs and tables retain the details. This is a synthetic lab validation dashboard, not a production incident feed.
 
 ## Reproduce the V2.4 checkpoint
 
@@ -105,7 +105,8 @@ No network exposure, local admin permissions or credential sharing is needed for
 - [x] Compare all 630 rows and publish measured report; no differences found
 - [ ] Inspect and retain Splunk job messages (not independently available)
 - [x] Prepare native Splunk dashboard source, actual-only lookup gate and offline tests
-- [ ] Install and verify the dashboard against actual V2.4 output in Splunk; test on independent real-source mappings before any production claim
+- [x] Install and verify the dashboard against actual V2.4 output in the operator’s Splunk lab (including 3 filter checks and 30/30 table rows)
+- [ ] Independent real-source mapping and operational evaluation before any production claim
 
 ## Limitations
 

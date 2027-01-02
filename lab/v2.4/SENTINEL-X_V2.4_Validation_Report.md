@@ -75,6 +75,18 @@ The intended-suite challenge diagnostics use 11 episodes per rule, unlike the in
 
 Each legacy rule works on the same 1,000 synthetic events. All five are stable against V2.3. Do not pool these event-level results with episode-level results.
 
+## Native dashboard acceptance
+
+On 2 January 2027, the operator imported the validated private lookup and Classic Simple XML dashboard in Splunk Search & Reporting. The operator's screenshot displayed READY with 630 loaded / unique / valid rows and 30 rule IDs. Default KPIs matched the V24_SCOPED integrated-all aggregate. The subsequent nine-page dashboard PDF showed eight KPIs, nine charts and four analysis tables.
+
+| Filter test (operator confirmation) | Expected / observed F1 |
+|---|---:|
+| Integrated challenge, scoped, all episode rules | 64.62% / 64.62% |
+| Integrated all, baseline, all episode rules | 55.23% / 55.23% |
+| Integrated all, scoped, SX013 | 66.67% / 66.67% |
+
+Programmatic comparison of the extracted numerical fields in the 25 selected episode-rule table rows and five legacy rows with the accepted actual CSV found **30/30 matching rows, zero differences**. All nine PDF pages were rendered for visual inspection. Dense per-rule chart axis labels were abbreviated in the PDF, but the complete rule names and exact metrics remain in the workbench tables and vector charts. No independent Splunk search-job inspection was provided. The operator-provided evidence was reviewed for consistency, not independently authenticated.
+
 ## Reproduction and operational status
 
 ```sh
@@ -85,8 +97,8 @@ python tools/generate_visuals.py
 
 - Actual CSV and numerical comparison: passed in the preparation workspace.
 - Splunk search job warnings / job inspector: not independently reviewed; retain the operator's job evidence.
-- Private dashboard lookup: prepared from the validated actual export; not included in the repository.
-- Native Splunk dashboard source: prepared; import, rendering, filters and evidence gate await a real Splunk check ([deployment guide](../../dashboard/README.md)).
+- Private dashboard lookup: prepared from the validated actual export and imported into the operator’s Splunk app; not included in the repository.
+- Native Splunk dashboard: installed and functionally verified in the operator’s lab as described above ([deployment guide](../../dashboard/README.md)).
 - No production data, real attacks or detection-performance claim. Independent real-source mapping, operational telemetry and human adjudication are needed before operational use.
 
 [Full Visual Analytics](../../docs/VISUAL_ANALYTICS.md) · [rule catalog](RULE_CATALOG.md).

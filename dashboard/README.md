@@ -1,6 +1,6 @@
 # SENTINEL-X SOC Detection Validation Dashboard — Splunk Enterprise
 
-**Deployment status:** Native Classic Simple XML source prepared; offline checks passed; V2.4 operator CSV validated; private enriched lookup prepared; installation and rendering pending. This is a synthetic SOC detection-engineering validation dashboard, **not** a production SOC incident feed. It deliberately does not read the Expected Reference CSV.
+**Deployment status:** Native Classic Simple XML source prepared; offline checks passed; V2.4 operator CSV validated; private enriched lookup prepared; installed in operator’s lab; evidence gate, rendering and filter spot checks passed. This is a synthetic SOC detection-engineering validation dashboard, **not** a production SOC incident feed. It deliberately does not read the Expected Reference CSV.
 
 ## Dashboard features
 
@@ -61,7 +61,7 @@ Expected after successful validation: rows = 630, unique_keys = 630, rules = 30,
 3. Reload. The evidence gate should display `READY: operator-supplied export matched oracle`. If missing or invalid, other panels intentionally return no metrics rather than show false zeros. Splunk may display a missing-lookup warning if the file has not been installed.
 4. Check the default selection: Integrated all, V2.4 scoped, all episode rules. Verify the default result values against the validated actual CSV. Switch scope, strategy and rule filters and confirm results change. Verify the separate five-rule legacy panel. Capture any error or missing panel rather than interpreting it as a detection failure.
 
-The XML uses a single transforming base search and read-only post-process searches. It contains no `outputlookup`, indexing commands, alert scheduling, custom JavaScript, or security configuration changes. Source is based on the Classic Simple XML 1.1 framework with native dark theme; UI installation has not yet been tested on the operator's Splunk version.
+The XML uses a single transforming base search and read-only post-process searches. It contains no `outputlookup`, indexing commands, alert scheduling, custom JavaScript, or security configuration changes. Source is based on the Classic Simple XML 1.1 framework with native dark theme; UI installation and default rendering were verified in the operator’s lab on 2 January 2027.
 
 ### Offline QA
 
@@ -71,6 +71,18 @@ python -m unittest discover -s tests -v
 
 15 tests passed in the preparation workspace (10 prior validator tests and 5 dashboard tests, including malformed/incomplete exports, reference-file rejection, enrichment with test-only fixtures, and XML structural gate checks). These tests do **not** execute SPL or validate the actual Splunk Web renderer. Do not include any test-only fixture as runtime evidence.
 
+## Functional acceptance evidence — 2 January 2027
+
+Operator screenshot: the gate displayed READY with 630 loaded, unique and valid keys and 30 rule IDs. Default selected metrics matched the accepted CSV: 25 episode rules, 11,875 rule–episode decisions, precision 64.63%, recall 84.45%, F1 73.22%, FPR 0.95%, TP 201 and FN 37.
+
+| Operator-confirmed filter spot check | Expected and observed F1 |
+|---|---:|
+| Integrated challenge / scoped / all episode rules | 64.62% |
+| Integrated all / baseline / all episode rules | 55.23% |
+| Integrated all / scoped / SX013 | 66.67% |
+
+The nine-page operator-supplied dashboard PDF was inspected visually. All nine charts and four tables were present. Extracted numerical fields from all 30 displayed per-rule rows (25 selected episode rules, five legacy rules) agree exactly with the operator CSV. In the PDF, dense per-rule chart axis labels are abbreviated; use the full workbench or the detailed SVG visuals for exact labels. Evidence remains synthetic and is not independent proof of provenance or a production performance claim.
+
 ## 5. Final runtime acceptance gate
 
 - [x] Execute the unmodified V2.4 Master SPL in the real lab.
@@ -78,9 +90,10 @@ python -m unittest discover -s tests -v
 - [ ] Review the Splunk job status/messages (not independently inspected).
 - [x] Validate all 630 actual rows; zero differences.
 - [x] Generate the private actual-results lookup.
-- [ ] Upload the private lookup into Splunk.
-- [ ] Import the dashboard in the isolated lab.
-- [ ] Verify `READY` status, all charts, filters and separate legacy panel in the real Splunk renderer.
+- [x] Upload the private lookup into Splunk.
+- [x] Import the dashboard in the isolated lab.
+- [x] Verify `READY` status, all eight KPIs, nine charts, four tables, three filter spot checks and separate legacy panel in operator-supplied screenshot/PDF and test confirmations.
+- [x] Cross-check the 25 selected episode-rule rows and five legacy rows in the dashboard PDF against the actual CSV; zero numerical differences.
 - [x] Publish measured report and approved aggregate source and figures.
 - [ ] Merge the draft PR after dashboard verification.
 
