@@ -1,0 +1,242 @@
+| inputlookup sentinel_x_v226_dataset.csv
+| eval _time=tonumber(_time), EventCode=tonumber(EventCode)
+| eval failed_user=if(EventCode=4625,user,null())
+| sort 0 + _time
+| streamstats time_window=5m count(eval(EventCode=4625)) AS brute_attempts BY src_ip user
+| streamstats time_window=5m dc(failed_user) AS spray_users BY src_ip
+| eval previous_failures=coalesce(brute_attempts,0)-if(EventCode=4625,1,0)
+| eval SX001=if(EventCode=4625 AND brute_attempts>=5,1,0)
+| eval SX002=if(EventCode=4625 AND spray_users>=10,1,0)
+| eval SX003=if(EventCode=4624 AND previous_failures>=5,1,0)
+| eval eligible_ps=if(EventCode=4688 AND lower(process_name)="powershell.exe",1,0)
+| eval encoded_marker=if(eligible_ps=1 AND match(command_line,"(?i)(^|[[:space:]])-(enc|encodedcommand)([[:space:]]|$)"),1,0)
+| eval office_parent=if(eligible_ps=1 AND (lower(parent_process_name)="winword.exe" OR lower(parent_process_name)="excel.exe"),1,0)
+| eval SX004=if(encoded_marker=1 OR office_parent=1,1,0)
+| eval lsass_target=if(EventCode=10 AND sx005_telemetry_source="SYSMON_SIMULATED" AND lower(target_process_name)="lsass.exe",1,0)
+| eval access_marker=if(lsass_target=1 AND lower(granted_access)="0x1010",1,0)
+| eval unknown_marker=if(lsass_target=1 AND lower(source_process_name)="unknown.exe",1,0)
+| eval sx005_risk=20*lsass_target+40*access_marker+40*unknown_marker
+| eval SX005=if(sx005_risk>=60,1,0)
+| eval rule_id=split("SX001,SX002,SX003,SX004,SX005",",")
+| mvexpand rule_id
+| eval predicted=case(rule_id="SX001",SX001,rule_id="SX002",SX002,rule_id="SX003",SX003,rule_id="SX004",SX004,rule_id="SX005",SX005)
+| eval actual=case(rule_id="SX001",if(scenario="BRUTE_FORCE",1,0),rule_id="SX002",if(scenario="PASSWORD_SPRAY",1,0),rule_id="SX003",tonumber(ground_truth_sx003),rule_id="SX004",tonumber(ground_truth_sx004),rule_id="SX005",tonumber(ground_truth_sx005))
+| eval TP=if(actual=1 AND predicted=1,1,0), TN=if(actual=0 AND predicted=0,1,0), FP=if(actual=0 AND predicted=1,1,0), FN=if(actual=1 AND predicted=0,1,0)
+| stats count AS total_events dc(event_number) AS unique_events count(eval(actual=0 OR actual=1)) AS labeled_events sum(TP) AS TP sum(TN) AS TN sum(FP) AS FP sum(FN) AS FN BY rule_id
+| sort rule_id
+| eval scope="LEGACY_1000", strategy="REGRESSION", unit="event", expected_units=1000
+| eval expected_TP=case(rule_id="SX001",46,rule_id="SX002",41,rule_id="SX003",5,rule_id="SX004",37,rule_id="SX005",20)
+| eval expected_TN=case(rule_id="SX001",935,rule_id="SX002",950,rule_id="SX003",995,rule_id="SX004",953,rule_id="SX005",976)
+| eval expected_FP=case(rule_id="SX001",15,rule_id="SX002",0,rule_id="SX003",0,rule_id="SX004",7,rule_id="SX005",4)
+| eval expected_FN=case(rule_id="SX001",4,rule_id="SX002",9,rule_id="SX003",0,rule_id="SX004",3,rule_id="SX005",0)
+| eval total_units=total_events, raw_records=total_events, cross_rule_FP=0, eligible_units=null(), integrity_errors=if(total_events=1000 AND unique_events=1000 AND labeled_events=1000 AND TP+TN+FP+FN=total_events,0,1)
+| eval oracle_mismatches=if(TP=expected_TP AND TN=expected_TN AND FP=expected_FP AND FN=expected_FN,0,1)
+| eval status=case(integrity_errors>0,"DATA_ERROR",oracle_mismatches=0,"STABLE",true(),"REVIEW")
+| append maxtime=180 maxout=1500 [
+    | makeresults
+
+    | eval seed_payload=split("SX006~windows_task~task_created~D01,C:/Users/Lab/cache/sample.dat,unapproved,0,0,1,1,1,2,1,1,none!D02,C:/Users/Lab/cache/sample.dat,approved,0,1,1,2,1,3,1,0,task_anomaly!D03,C:/ProgramData/Lab/managed.dat,unapproved,0,0,1,3,1,2,0,1,none!D04,C:/Users/Lab/cache/sample.dat,approved,1,0,0,4,1,2,1,0,none!D05,C:/ProgramData/Lab/managed.dat,unapproved,1,0,0,5,1,2,0,1,none!D06,C:/ProgramData/Lab/managed.dat,approved,0,0,0,6,1,2,0,0,none!D07,C:/ProgramData/Lab/managed.dat,approved,0,1,1,7,1,3,0,0,unrelated_signal!D08,C:/Users/Lab/cache/sample.dat,unapproved,1,0,0,8,1,2,1,1,none!C01,C:/Users/Lab/cache/sample.dat,approved,0,0,1,9,1,2,1,0,none!C02,C:/ProgramData/Lab/managed.dat,unapproved,1,0,1,10,1,2,0,1,none!C03,C:/ProgramData/Lab/managed.dat,approved,0,1,1,11,1,3,0,0,task_anomaly!C04,C:/Users/Lab/cache/sample.dat,unapproved,1,1,1,12,1,3,1,1,task_anomaly!C05,C:/Users/Lab/cache/sample.dat,approved,1,0,0,13,1,2,1,0,none!C06,C:/ProgramData/Lab/managed.dat,unapproved,0,0,0,14,1,2,0,1,none!C07,C:/Users/Lab/cache/sample.dat,unapproved,1,0,0,15,1,2,1,1,none!C08,C:/ProgramData/Lab/managed.dat,approved,0,1,0,16,1,3,0,0,task_anomaly!C09,C:/ProgramData/Lab/managed.dat,approved,1,0,0,17,1,2,0,0,none!C10,C:/Users/Lab/cache/sample.dat,unapproved,0,0,1,18,1,2,1,1,none!C11,C:/Users/Lab/cache/sample.dat,approved,1,0,1,19,1,2,1,0,none;SX007~registry~autostart_value_changed~D01,C:/Users/Lab/cache/sample.dat,unapproved,0,0,1,20,1,2,1,1,none!D02,C:/Users/Lab/cache/sample.dat,approved,0,1,1,21,1,3,1,0,unrelated_signal!D03,C:/ProgramData/Lab/managed.dat,unapproved,0,0,1,22,1,2,0,1,none!D04,C:/Users/Lab/cache/sample.dat,approved,1,0,0,23,1,2,1,0,none!D05,C:/ProgramData/Lab/managed.dat,unapproved,1,0,0,24,1,2,0,1,none!D06,C:/ProgramData/Lab/managed.dat,approved,0,0,0,25,1,2,0,0,none!D07,C:/ProgramData/Lab/managed.dat,approved,0,1,1,26,1,3,0,0,autostart_anomaly!D08,C:/Users/Lab/cache/sample.dat,unapproved,1,0,0,27,1,2,1,1,none!C01,C:/Users/Lab/cache/sample.dat,approved,0,0,1,28,1,2,1,0,none!C02,C:/ProgramData/Lab/managed.dat,unapproved,1,0,1,29,1,2,0,1,none!C03,C:/ProgramData/Lab/managed.dat,approved,0,1,1,30,1,3,0,0,autostart_anomaly!C04,C:/Users/Lab/cache/sample.dat,unapproved,1,1,1,31,1,3,1,1,autostart_anomaly!C05,C:/Users/Lab/cache/sample.dat,approved,1,0,0,32,1,2,1,0,none!C06,C:/ProgramData/Lab/managed.dat,unapproved,0,0,0,33,1,2,0,1,none!C07,C:/Users/Lab/cache/sample.dat,unapproved,1,0,0,34,1,2,1,1,none!C08,C:/ProgramData/Lab/managed.dat,approved,0,1,0,35,1,3,0,0,unrelated_signal!C09,C:/ProgramData/Lab/managed.dat,approved,1,0,0,36,1,2,0,0,none!C10,C:/Users/Lab/cache/sample.dat,unapproved,0,0,1,37,1,2,1,1,none!C11,C:/Users/Lab/cache/sample.dat,approved,1,0,0,38,1,2,1,0,none;SX008~event_log~log_cleared~D01,security,unapproved,0,0,1,39,1,2,1,1,none!D02,security,approved,0,1,1,40,1,3,1,0,audit_anomaly!D03,application,unapproved,0,0,1,41,1,2,0,1,none!D04,security,approved,1,0,0,42,1,2,1,0,none!D05,application,unapproved,1,0,0,43,1,2,0,1,none!D06,application,approved,0,0,0,44,1,2,0,0,none!D07,application,approved,0,1,1,45,1,3,0,0,audit_anomaly!D08,security,unapproved,1,0,0,46,1,2,1,1,none!C01,security,approved,0,0,1,47,1,2,1,0,none!C02,application,unapproved,1,0,1,48,1,2,0,1,none!C03,application,approved,0,1,1,49,1,3,0,0,unrelated_signal!C04,security,unapproved,1,1,1,50,1,3,1,1,audit_anomaly!C05,security,approved,1,0,0,51,1,2,1,0,none!C06,application,unapproved,0,0,0,52,1,2,0,1,none!C07,security,unapproved,1,0,0,53,1,2,1,1,none!C08,application,approved,0,1,0,54,1,3,0,0,audit_anomaly!C09,application,approved,1,0,0,55,1,2,0,0,none!C10,security,unapproved,0,0,1,56,1,2,1,1,none!C11,application,approved,0,0,1,57,1,2,0,0,none;SX009~security_config~protection_changed~D01,disabled,unapproved,0,0,1,58,1,2,1,1,none!D02,disabled,approved,0,1,1,59,1,3,1,0,protection_anomaly!D03,enabled,unapproved,0,0,1,60,1,2,0,1,none!D04,disabled,approved,1,0,0,61,1,2,1,0,none!D05,enabled,unapproved,1,0,0,62,1,2,0,1,none!D06,enabled,approved,0,0,0,63,1,2,0,0,none!D07,enabled,approved,0,1,1,64,1,3,0,0,protection_anomaly!D08,disabled,unapproved,1,0,0,65,1,2,1,1,none!C01,disabled,approved,0,0,1,66,1,2,1,0,none!C02,enabled,unapproved,1,0,1,67,1,2,0,1,none!C03,enabled,approved,0,1,1,68,1,3,0,0,protection_anomaly!C04,disabled,unapproved,1,1,1,69,1,3,1,1,protection_anomaly!C05,disabled,approved,1,0,0,70,1,2,1,0,none!C06,enabled,unapproved,0,0,0,71,1,2,0,1,none!C07,disabled,unapproved,1,0,0,72,1,2,1,1,none!C08,enabled,approved,0,1,0,73,1,3,0,0,protection_anomaly!C09,enabled,approved,1,0,0,74,1,2,0,0,none!C10,disabled,unapproved,0,0,1,75,1,2,1,1,none!C11,enabled,unapproved,1,0,0,76,1,2,0,1,none;SX010~rdp~remote_session~D01,198.51.100.10,unusual,0,0,1,77,1,2,1,1,none!D02,198.51.100.10,usual,0,1,1,78,1,3,1,0,rdp_anomaly!D03,10.42.0.10,unusual,0,0,1,79,1,2,0,1,none!D04,198.51.100.10,usual,1,0,0,80,1,2,1,0,none!D05,10.42.0.10,unusual,1,0,0,81,1,2,0,1,none!D06,10.42.0.10,usual,0,0,0,82,1,2,0,0,none!D07,10.42.0.10,usual,0,1,1,83,1,3,0,0,rdp_anomaly!D08,198.51.100.10,unusual,1,0,0,84,1,2,1,1,none!C01,198.51.100.10,usual,0,0,1,85,1,2,1,0,none!C02,10.42.0.10,unusual,1,0,1,86,1,2,0,1,none!C03,10.42.0.10,usual,0,1,1,87,1,3,0,0,rdp_anomaly!C04,198.51.100.10,unusual,1,1,1,88,1,3,1,1,rdp_anomaly!C05,198.51.100.10,usual,1,0,0,89,1,2,1,0,none!C06,10.42.0.10,unusual,0,0,0,90,1,2,0,1,none!C07,198.51.100.10,unusual,1,0,0,91,1,2,1,1,none!C08,10.42.0.10,usual,0,1,0,92,1,3,0,0,rdp_anomaly!C09,10.42.0.10,usual,1,0,0,93,1,2,0,0,none!C10,198.51.100.10,unusual,0,0,1,94,1,2,1,1,none!C11,198.51.100.10,unusual,0,1,1,95,1,3,1,1,rdp_anomaly;SX011~network_flow~flow~D01,20,24,0,0,1,96,25,26,1,1,none!D02,42,2,0,1,1,97,42,44,1,0,recon_signal!D03,4,24,0,0,1,98,25,26,0,1,none!D04,42,2,1,0,0,99,42,43,1,0,none!D05,4,24,1,0,0,100,25,26,0,1,none!D06,19,2,0,0,0,101,25,26,0,0,none!D07,4,9,0,1,1,102,25,27,0,0,recon_signal!D08,42,10,1,0,0,103,42,43,1,1,none!C01,20,9,0,0,1,104,25,26,1,0,none!C02,19,10,1,0,1,105,25,26,0,1,none!C03,4,9,0,1,1,106,25,27,0,0,recon_signal!C04,42,10,1,1,1,107,42,44,1,1,recon_signal!C05,20,9,1,0,0,108,25,26,1,0,none!C06,19,10,0,0,0,109,25,26,0,1,none!C07,20,24,1,0,0,110,25,26,1,1,none!C08,19,2,0,1,0,111,25,27,0,0,recon_signal!C09,4,9,1,0,0,112,25,26,0,0,none!C10,42,10,0,0,1,113,42,43,1,1,none!C11,20,24,1,0,0,114,25,26,1,1,none;SX012~dns~query~D01,45,37,0,0,1,115,37,38,1,1,none!D02,58,5,0,1,1,116,22,24,1,0,dns_tunnel_signal!D03,14,37,0,0,1,117,37,38,0,1,none!D04,58,5,1,0,0,118,22,23,1,0,none!D05,14,37,1,0,0,119,37,38,0,1,none!D06,44,5,0,0,0,120,22,23,0,0,none!D07,14,19,0,1,1,121,22,24,0,0,dns_tunnel_signal!D08,58,20,1,0,0,122,22,23,1,1,none!C01,45,19,0,0,1,123,22,23,1,0,none!C02,44,20,1,0,1,124,22,23,0,1,none!C03,14,19,0,1,1,125,22,24,0,0,dns_tunnel_signal!C04,58,20,1,1,1,126,22,24,1,1,long_dns_signal!C05,45,19,1,0,0,127,22,23,1,0,none!C06,44,20,0,0,0,128,22,23,0,1,none!C07,45,37,1,0,0,129,37,38,1,1,none!C08,44,5,0,1,0,130,22,24,0,0,dns_tunnel_signal!C09,14,19,1,0,0,131,22,23,0,0,none!C10,58,20,0,0,1,132,22,23,1,1,none!C11,14,37,0,1,1,133,37,39,0,1,long_dns_signal;SX013~network_flow~flow~D01,regular,new,0,0,1,134,10,11,1,1,none!D02,regular,known,0,1,1,135,10,12,1,0,periodicity_signal!D03,irregular,new,0,0,1,136,10,11,0,1,none!D04,regular,known,1,0,0,137,10,11,1,0,none!D05,irregular,new,1,0,0,138,10,11,0,1,none!D06,irregular,known,0,0,0,139,10,11,0,0,none!D07,irregular,known,0,1,1,140,10,12,0,0,transfer_signal!D08,regular,new,1,0,0,141,10,11,1,1,none!C01,regular,known,0,0,1,142,10,11,1,0,none!C02,irregular,new,1,0,1,143,10,11,0,1,none!C03,irregular,known,0,1,1,144,10,12,0,0,periodicity_signal!C04,regular,new,1,1,1,145,10,12,1,1,periodicity_signal!C05,regular,known,1,0,0,146,10,11,1,0,none!C06,irregular,new,0,0,0,147,10,11,0,1,none!C07,regular,new,1,0,0,148,10,11,1,1,none!C08,irregular,known,0,1,0,149,10,12,0,0,periodicity_signal!C09,irregular,known,1,0,0,150,10,11,0,0,none!C10,regular,new,0,0,1,151,10,11,1,1,none!C11,regular,known,0,0,0,152,10,11,1,0,none;SX014~network_flow~flow~D01,10000000,unapproved,0,0,1,153,12,13,1,1,none!D02,45000000,approved,0,1,1,154,12,14,1,0,recon_signal!D03,800000,unapproved,0,0,1,155,12,13,0,1,none!D04,45000000,approved,1,0,0,156,12,13,1,0,none!D05,800000,unapproved,1,0,0,157,12,13,0,1,none!D06,9999999,approved,0,0,0,158,12,13,0,0,none!D07,800000,approved,0,1,1,159,12,14,0,0,transfer_signal!D08,45000000,unapproved,1,0,0,160,12,13,1,1,none!C01,10000000,approved,0,0,1,161,12,13,1,0,none!C02,9999999,unapproved,1,0,1,162,12,13,0,1,none!C03,800000,approved,0,1,1,163,12,14,0,0,transfer_signal!C04,45000000,unapproved,1,1,1,164,12,14,1,1,transfer_signal!C05,10000000,approved,1,0,0,165,12,13,1,0,none!C06,9999999,unapproved,0,0,0,166,12,13,0,1,none!C07,10000000,unapproved,1,0,0,167,12,13,1,1,none!C08,9999999,approved,0,1,0,168,12,14,0,0,recon_signal!C09,800000,approved,1,0,0,169,12,13,0,0,none!C10,45000000,unapproved,0,0,1,170,12,13,1,1,none!C11,10000000,approved,0,1,1,171,12,14,1,0,transfer_signal;SX015~recovery~recovery_changed~D01,unavailable,unapproved,0,0,1,172,1,2,1,1,none!D02,unavailable,approved,0,1,1,173,1,3,1,0,recovery_anomaly!D03,available,unapproved,0,0,1,174,1,2,0,1,none!D04,unavailable,approved,1,0,0,175,1,2,1,0,none!D05,available,unapproved,1,0,0,176,1,2,0,1,none!D06,available,approved,0,0,0,177,1,2,0,0,none!D07,available,approved,0,1,1,178,1,3,0,0,recovery_anomaly!D08,unavailable,unapproved,1,0,0,179,1,2,1,1,none!C01,unavailable,approved,0,0,1,180,1,2,1,0,none!C02,available,unapproved,1,0,1,181,1,2,0,1,none!C03,available,approved,0,1,1,182,1,3,0,0,unrelated_signal!C04,unavailable,unapproved,1,1,1,183,1,3,1,1,recovery_anomaly!C05,unavailable,approved,1,0,0,184,1,2,1,0,none!C06,available,unapproved,0,0,0,185,1,2,0,1,none!C07,unavailable,unapproved,1,0,0,186,1,2,1,1,none!C08,available,approved,0,1,0,187,1,3,0,0,recovery_anomaly!C09,available,approved,1,0,0,188,1,2,0,0,none!C10,unavailable,unapproved,0,0,1,189,1,2,1,1,none!C11,available,approved,1,0,0,190,1,2,0,0,none;SX016~process~script_process~D01,encoded_indicator,unexpected,0,0,1,191,1,2,1,1,none!D02,encoded_indicator,expected,0,1,1,192,1,3,1,0,script_anomaly!D03,plain_indicator,unexpected,0,0,1,193,1,2,0,1,none!D04,encoded_indicator,expected,1,0,0,194,1,2,1,0,none!D05,plain_indicator,unexpected,1,0,0,195,1,2,0,1,none!D06,plain_indicator,expected,0,0,0,196,1,2,0,0,none!D07,plain_indicator,expected,0,1,1,197,1,3,0,0,script_anomaly!D08,encoded_indicator,unexpected,1,0,0,198,1,2,1,1,none!C01,encoded_indicator,expected,0,0,1,199,1,2,1,0,none!C02,plain_indicator,unexpected,1,0,1,200,1,2,0,1,none!C03,plain_indicator,expected,0,1,1,201,1,3,0,0,script_anomaly!C04,encoded_indicator,unexpected,1,1,1,202,1,3,1,1,script_anomaly!C05,encoded_indicator,expected,1,0,0,203,1,2,1,0,none!C06,plain_indicator,unexpected,0,0,0,204,1,2,0,1,none!C07,encoded_indicator,unexpected,1,0,0,205,1,2,1,1,none!C08,plain_indicator,expected,0,1,0,206,1,3,0,0,script_anomaly!C09,plain_indicator,expected,1,0,0,207,1,2,0,0,none!C10,encoded_indicator,unexpected,0,0,1,208,1,2,1,1,none!C11,plain_indicator,expected,0,0,1,209,1,2,0,0,none;SX017~process~office_child~D01,interpreter,unexpected,0,0,1,210,1,2,1,1,none!D02,interpreter,expected,0,1,1,211,1,3,1,0,office_child_anomaly!D03,document_helper,unexpected,0,0,1,212,1,2,0,1,none!D04,interpreter,expected,1,0,0,213,1,2,1,0,none!D05,document_helper,unexpected,1,0,0,214,1,2,0,1,none!D06,document_helper,expected,0,0,0,215,1,2,0,0,none!D07,document_helper,expected,0,1,1,216,1,3,0,0,office_child_anomaly!D08,interpreter,unexpected,1,0,0,217,1,2,1,1,none!C01,interpreter,expected,0,0,1,218,1,2,1,0,none!C02,document_helper,unexpected,1,0,1,219,1,2,0,1,none!C03,document_helper,expected,0,1,1,220,1,3,0,0,office_child_anomaly!C04,interpreter,unexpected,1,1,1,221,1,3,1,1,office_child_anomaly!C05,interpreter,expected,1,0,0,222,1,2,1,0,none!C06,document_helper,unexpected,0,0,0,223,1,2,0,1,none!C07,interpreter,unexpected,1,0,0,224,1,2,1,1,none!C08,document_helper,expected,0,1,0,225,1,3,0,0,office_child_anomaly!C09,document_helper,expected,1,0,0,226,1,2,0,0,none!C10,interpreter,unexpected,0,0,1,227,1,2,1,1,none!C11,interpreter,expected,1,0,0,228,1,2,1,0,none;SX018~process~html_application~D01,external,unexpected,0,0,1,229,1,2,1,1,none!D02,external,expected,0,1,1,230,1,3,1,0,html_app_anomaly!D03,internal,unexpected,0,0,1,231,1,2,0,1,none!D04,external,expected,1,0,0,232,1,2,1,0,none!D05,internal,unexpected,1,0,0,233,1,2,0,1,none!D06,internal,expected,0,0,0,234,1,2,0,0,none!D07,internal,expected,0,1,1,235,1,3,0,0,html_app_anomaly!D08,external,unexpected,1,0,0,236,1,2,1,1,none!C01,external,expected,0,0,1,237,1,2,1,0,none!C02,internal,unexpected,1,0,1,238,1,2,0,1,none!C03,internal,expected,0,1,1,239,1,3,0,0,html_app_anomaly!C04,external,unexpected,1,1,1,240,1,3,1,1,html_app_anomaly!C05,external,expected,1,0,0,241,1,2,1,0,none!C06,internal,unexpected,0,0,0,242,1,2,0,1,none!C07,external,unexpected,1,0,0,243,1,2,1,1,none!C08,internal,expected,0,1,0,244,1,3,0,0,html_app_anomaly!C09,internal,expected,1,0,0,245,1,2,0,0,none!C10,external,unexpected,0,0,1,246,1,2,1,1,none!C11,external,unexpected,1,0,1,247,1,2,1,1,none;SX019~service~service_created~D01,C:/Users/Lab/cache/sample.dat,unapproved,0,0,1,248,1,2,1,1,none!D02,C:/Users/Lab/cache/sample.dat,approved,0,1,1,249,1,3,1,0,service_install_anomaly!D03,C:/ProgramData/Lab/managed.dat,unapproved,0,0,1,250,1,2,0,1,none!D04,C:/Users/Lab/cache/sample.dat,approved,1,0,0,251,1,2,1,0,none!D05,C:/ProgramData/Lab/managed.dat,unapproved,1,0,0,252,1,2,0,1,none!D06,C:/ProgramData/Lab/managed.dat,approved,0,0,0,253,1,2,0,0,none!D07,C:/ProgramData/Lab/managed.dat,approved,0,1,1,254,1,3,0,0,service_install_anomaly!D08,C:/Users/Lab/cache/sample.dat,unapproved,1,0,0,255,1,2,1,1,none!C01,C:/Users/Lab/cache/sample.dat,approved,0,0,1,256,1,2,1,0,none!C02,C:/ProgramData/Lab/managed.dat,unapproved,1,0,1,257,1,2,0,1,none!C03,C:/ProgramData/Lab/managed.dat,approved,0,1,1,258,1,3,0,0,service_install_anomaly!C04,C:/Users/Lab/cache/sample.dat,unapproved,1,1,1,259,1,3,1,1,unrelated_signal!C05,C:/Users/Lab/cache/sample.dat,approved,1,0,0,260,1,2,1,0,none!C06,C:/ProgramData/Lab/managed.dat,unapproved,0,0,0,261,1,2,0,1,none!C07,C:/Users/Lab/cache/sample.dat,unapproved,1,0,0,262,1,2,1,1,none!C08,C:/ProgramData/Lab/managed.dat,approved,0,1,0,263,1,3,0,0,service_install_anomaly!C09,C:/ProgramData/Lab/managed.dat,approved,1,0,0,264,1,2,0,0,none!C10,C:/Users/Lab/cache/sample.dat,unapproved,0,0,1,265,1,2,1,1,none!C11,C:/ProgramData/Lab/managed.dat,unapproved,0,0,0,266,1,2,0,1,none;SX020~credential_store~credential_store_access~D01,sensitive,unexpected,0,0,1,267,1,2,1,1,none!D02,sensitive,expected,0,1,1,268,1,3,1,0,credential_access_anomaly!D03,metadata,unexpected,0,0,1,269,1,2,0,1,none!D04,sensitive,expected,1,0,0,270,1,2,1,0,none!D05,metadata,unexpected,1,0,0,271,1,2,0,1,none!D06,metadata,expected,0,0,0,272,1,2,0,0,none!D07,metadata,expected,0,1,1,273,1,3,0,0,unrelated_signal!D08,sensitive,unexpected,1,0,0,274,1,2,1,1,none!C01,sensitive,expected,0,0,1,275,1,2,1,0,none!C02,metadata,unexpected,1,0,1,276,1,2,0,1,none!C03,metadata,expected,0,1,1,277,1,3,0,0,credential_access_anomaly!C04,sensitive,unexpected,1,1,1,278,1,3,1,1,credential_access_anomaly!C05,sensitive,expected,1,0,0,279,1,2,1,0,none!C06,metadata,unexpected,0,0,0,280,1,2,0,1,none!C07,sensitive,unexpected,1,0,0,281,1,2,1,1,none!C08,metadata,expected,0,1,0,282,1,3,0,0,credential_access_anomaly!C09,metadata,expected,1,0,0,283,1,2,0,0,none!C10,sensitive,unexpected,0,0,1,284,1,2,1,1,none!C11,sensitive,expected,1,1,1,285,1,3,1,0,credential_access_anomaly;SX021~endpoint_query~system_info~D01,5,unexpected,0,0,1,286,5,6,1,1,none!D02,15,expected,0,1,1,287,15,17,1,0,unrelated_signal!D03,1,unexpected,0,0,1,288,1,2,0,1,none!D04,15,expected,1,0,0,289,15,16,1,0,none!D05,1,unexpected,1,0,0,290,1,2,0,1,none!D06,4,expected,0,0,0,291,4,5,0,0,none!D07,1,expected,0,1,1,292,1,3,0,0,system_query_anomaly!D08,15,unexpected,1,0,0,293,15,16,1,1,none!C01,5,expected,0,0,1,294,5,6,1,0,none!C02,4,unexpected,1,0,1,295,4,5,0,1,none!C03,1,expected,0,1,1,296,1,3,0,0,system_query_anomaly!C04,15,unexpected,1,1,1,297,15,17,1,1,system_query_anomaly!C05,5,expected,1,0,0,298,5,6,1,0,none!C06,4,unexpected,0,0,0,299,4,5,0,1,none!C07,5,unexpected,1,0,0,300,5,6,1,1,none!C08,4,expected,0,1,0,301,4,6,0,0,unrelated_signal!C09,1,expected,1,0,0,302,1,2,0,0,none!C10,15,unexpected,0,0,1,303,15,16,1,1,none!C11,5,expected,1,0,0,304,5,6,1,0,none;SX022~endpoint_query~account_identity~D01,5,unexpected,0,0,1,305,5,6,1,1,none!D02,12,expected,0,1,1,306,12,14,1,0,identity_query_anomaly!D03,1,unexpected,0,0,1,307,1,2,0,1,none!D04,12,expected,1,0,0,308,12,13,1,0,none!D05,1,unexpected,1,0,0,309,1,2,0,1,none!D06,4,expected,0,0,0,310,4,5,0,0,none!D07,1,expected,0,1,1,311,1,3,0,0,identity_query_anomaly!D08,12,unexpected,1,0,0,312,12,13,1,1,none!C01,5,expected,0,0,1,313,5,6,1,0,none!C02,4,unexpected,1,0,1,314,4,5,0,1,none!C03,1,expected,0,1,1,315,1,3,0,0,unrelated_signal!C04,12,unexpected,1,1,1,316,12,14,1,1,identity_query_anomaly!C05,5,expected,1,0,0,317,5,6,1,0,none!C06,4,unexpected,0,0,0,318,4,5,0,1,none!C07,5,unexpected,1,0,0,319,5,6,1,1,none!C08,4,expected,0,1,0,320,4,6,0,0,identity_query_anomaly!C09,1,expected,1,0,0,321,1,2,0,0,none!C10,12,unexpected,0,0,1,322,12,13,1,1,none!C11,1,unexpected,1,0,1,323,1,2,0,1,none;SX023~endpoint_query~account_enumeration~D01,20,unexpected,0,0,1,324,20,21,1,1,none!D02,80,expected,0,1,1,325,80,82,1,0,enumeration_anomaly!D03,3,unexpected,0,0,1,326,3,4,0,1,none!D04,80,expected,1,0,0,327,80,81,1,0,none!D05,3,unexpected,1,0,0,328,3,4,0,1,none!D06,19,expected,0,0,0,329,19,20,0,0,none!D07,3,expected,0,1,1,330,3,5,0,0,enumeration_anomaly!D08,80,unexpected,1,0,0,331,80,81,1,1,none!C01,20,expected,0,0,1,332,20,21,1,0,none!C02,19,unexpected,1,0,1,333,19,20,0,1,none!C03,3,expected,0,1,1,334,3,5,0,0,enumeration_anomaly!C04,80,unexpected,1,1,1,335,80,82,1,1,enumeration_anomaly!C05,20,expected,1,0,0,336,20,21,1,0,none!C06,19,unexpected,0,0,0,337,19,20,0,1,none!C07,20,unexpected,1,0,0,338,20,21,1,1,none!C08,19,expected,0,1,0,339,19,21,0,0,enumeration_anomaly!C09,3,expected,1,0,0,340,3,4,0,0,none!C10,80,unexpected,0,0,1,341,80,81,1,1,none!C11,20,unexpected,0,0,0,342,20,21,1,1,none;SX024~endpoint_query~network_config~D01,5,unexpected,0,0,1,343,5,6,1,1,none!D02,12,expected,0,1,1,344,12,14,1,0,network_config_anomaly!D03,1,unexpected,0,0,1,345,1,2,0,1,none!D04,12,expected,1,0,0,346,12,13,1,0,none!D05,1,unexpected,1,0,0,347,1,2,0,1,none!D06,4,expected,0,0,0,348,4,5,0,0,none!D07,1,expected,0,1,1,349,1,3,0,0,network_config_anomaly!D08,12,unexpected,1,0,0,350,12,13,1,1,none!C01,5,expected,0,0,1,351,5,6,1,0,none!C02,4,unexpected,1,0,1,352,4,5,0,1,none!C03,1,expected,0,1,1,353,1,3,0,0,network_config_anomaly!C04,12,unexpected,1,1,1,354,12,14,1,1,network_config_anomaly!C05,5,expected,1,0,0,355,5,6,1,0,none!C06,4,unexpected,0,0,0,356,4,5,0,1,none!C07,5,unexpected,1,0,0,357,5,6,1,1,none!C08,4,expected,0,1,0,358,4,6,0,0,network_config_anomaly!C09,1,expected,1,0,0,359,1,2,0,0,none!C10,12,unexpected,0,0,1,360,12,13,1,1,none!C11,5,expected,0,1,1,361,5,7,1,0,network_config_anomaly;SX025~endpoint_query~network_connections~D01,5,unexpected,0,0,1,362,5,6,1,1,none!D02,18,expected,0,1,1,363,18,20,1,0,connection_query_anomaly!D03,1,unexpected,0,0,1,364,1,2,0,1,none!D04,18,expected,1,0,0,365,18,19,1,0,none!D05,1,unexpected,1,0,0,366,1,2,0,1,none!D06,4,expected,0,0,0,367,4,5,0,0,none!D07,1,expected,0,1,1,368,1,3,0,0,connection_query_anomaly!D08,18,unexpected,1,0,0,369,18,19,1,1,none!C01,5,expected,0,0,1,370,5,6,1,0,none!C02,4,unexpected,1,0,1,371,4,5,0,1,none!C03,1,expected,0,1,1,372,1,3,0,0,connection_query_anomaly!C04,18,unexpected,1,1,1,373,18,20,1,1,connection_query_anomaly!C05,5,expected,1,0,0,374,5,6,1,0,none!C06,4,unexpected,0,0,0,375,4,5,0,1,none!C07,5,unexpected,1,0,0,376,5,6,1,1,none!C08,4,expected,0,1,0,377,4,6,0,0,connection_query_anomaly!C09,1,expected,1,0,0,378,1,2,0,0,none!C10,18,unexpected,0,0,1,379,18,19,1,1,none!C11,1,expected,0,1,0,380,1,3,0,0,connection_query_anomaly;SX026~service~remote_service_started~D01,untrusted,unexpected,0,0,1,381,1,2,1,1,none!D02,untrusted,expected,0,1,1,382,1,3,1,0,remote_service_anomaly!D03,managed,unexpected,0,0,1,383,1,2,0,1,none!D04,untrusted,expected,1,0,0,384,1,2,1,0,none!D05,managed,unexpected,1,0,0,385,1,2,0,1,none!D06,managed,expected,0,0,0,386,1,2,0,0,none!D07,managed,expected,0,1,1,387,1,3,0,0,remote_service_anomaly!D08,untrusted,unexpected,1,0,0,388,1,2,1,1,none!C01,untrusted,expected,0,0,1,389,1,2,1,0,none!C02,managed,unexpected,1,0,1,390,1,2,0,1,none!C03,managed,expected,0,1,1,391,1,3,0,0,remote_service_anomaly!C04,untrusted,unexpected,1,1,1,392,1,3,1,1,unrelated_signal!C05,untrusted,expected,1,0,0,393,1,2,1,0,none!C06,managed,unexpected,0,0,0,394,1,2,0,1,none!C07,untrusted,unexpected,1,0,0,395,1,2,1,1,none!C08,managed,expected,0,1,0,396,1,3,0,0,remote_service_anomaly!C09,managed,expected,1,0,0,397,1,2,0,0,none!C10,untrusted,unexpected,0,0,1,398,1,2,1,1,none!C11,untrusted,unexpected,1,0,1,399,1,2,1,1,none;SX027~file~archive_created~D01,5000000,sensitive,0,0,1,400,1,2,1,1,none!D02,25000000,ordinary,0,1,1,401,1,3,1,0,archive_anomaly!D03,100000,sensitive,0,0,1,402,1,2,0,1,none!D04,25000000,ordinary,1,0,0,403,1,2,1,0,none!D05,100000,sensitive,1,0,0,404,1,2,0,1,none!D06,4999999,ordinary,0,0,0,405,1,2,0,0,none!D07,100000,ordinary,0,1,1,406,1,3,0,0,unrelated_signal!D08,25000000,sensitive,1,0,0,407,1,2,1,1,none!C01,5000000,ordinary,0,0,1,408,1,2,1,0,none!C02,4999999,sensitive,1,0,1,409,1,2,0,1,none!C03,100000,ordinary,0,1,1,410,1,3,0,0,archive_anomaly!C04,25000000,sensitive,1,1,1,411,1,3,1,1,archive_anomaly!C05,5000000,ordinary,1,0,0,412,1,2,1,0,none!C06,4999999,sensitive,0,0,0,413,1,2,0,1,none!C07,5000000,sensitive,1,0,0,414,1,2,1,1,none!C08,4999999,ordinary,0,1,0,415,1,3,0,0,archive_anomaly!C09,100000,ordinary,1,0,0,416,1,2,0,0,none!C10,25000000,sensitive,0,0,1,417,1,2,1,1,none!C11,5000000,ordinary,0,0,0,418,1,2,1,0,none;SX028~dns~query~D01,100,high_digits,0,0,1,419,1,2,1,1,none!D02,180,ordinary_digits,0,1,1,420,1,3,1,0,dns_tunnel_signal!D03,30,high_digits,0,0,1,421,1,2,0,1,none!D04,180,ordinary_digits,1,0,0,422,1,2,1,0,none!D05,30,high_digits,1,0,0,423,1,2,0,1,none!D06,99,ordinary_digits,0,0,0,424,1,2,0,0,none!D07,30,ordinary_digits,0,1,1,425,1,3,0,0,long_dns_signal!D08,180,high_digits,1,0,0,426,1,2,1,1,none!C01,100,ordinary_digits,0,0,1,427,1,2,1,0,none!C02,99,high_digits,1,0,1,428,1,2,0,1,none!C03,30,ordinary_digits,0,1,1,429,1,3,0,0,long_dns_signal!C04,180,high_digits,1,1,1,430,1,3,1,1,long_dns_signal!C05,100,ordinary_digits,1,0,0,431,1,2,1,0,none!C06,99,high_digits,0,0,0,432,1,2,0,1,none!C07,100,high_digits,1,0,0,433,1,2,1,1,none!C08,99,ordinary_digits,0,1,0,434,1,3,0,0,dns_tunnel_signal!C09,30,ordinary_digits,1,0,0,435,1,2,0,0,none!C10,180,high_digits,0,0,1,436,1,2,1,1,none!C11,30,high_digits,0,0,1,437,1,2,0,1,none;SX029~file~file_renamed~D01,50,new,0,0,1,438,50,51,1,1,none!D02,120,known,0,1,1,439,120,122,1,0,file_change_anomaly!D03,5,new,0,0,1,440,5,6,0,1,none!D04,120,known,1,0,0,441,120,121,1,0,none!D05,5,new,1,0,0,442,5,6,0,1,none!D06,49,known,0,0,0,443,49,50,0,0,none!D07,5,known,0,1,1,444,5,7,0,0,file_change_anomaly!D08,120,new,1,0,0,445,120,121,1,1,none!C01,50,known,0,0,1,446,50,51,1,0,none!C02,49,new,1,0,1,447,49,50,0,1,none!C03,5,known,0,1,1,448,5,7,0,0,unrelated_signal!C04,120,new,1,1,1,449,120,122,1,1,file_change_anomaly!C05,50,known,1,0,0,450,50,51,1,0,none!C06,49,new,0,0,0,451,49,50,0,1,none!C07,50,new,1,0,0,452,50,51,1,1,none!C08,49,known,0,1,0,453,49,51,0,0,file_change_anomaly!C09,5,known,1,0,0,454,5,6,0,0,none!C10,120,new,0,0,1,455,120,121,1,1,none!C11,50,new,1,0,0,456,50,51,1,1,none;SX030~linux_audit~permissions_changed~D01,broad,unapproved,0,0,1,457,1,2,1,1,none!D02,broad,approved,0,1,1,458,1,3,1,0,permission_anomaly!D03,limited,unapproved,0,0,1,459,1,2,0,1,none!D04,broad,approved,1,0,0,460,1,2,1,0,none!D05,limited,unapproved,1,0,0,461,1,2,0,1,none!D06,limited,approved,0,0,0,462,1,2,0,0,none!D07,limited,approved,0,1,1,463,1,3,0,0,permission_anomaly!D08,broad,unapproved,1,0,0,464,1,2,1,1,none!C01,broad,approved,0,0,1,465,1,2,1,0,none!C02,limited,unapproved,1,0,1,466,1,2,0,1,none!C03,limited,approved,0,1,1,467,1,3,0,0,permission_anomaly!C04,broad,unapproved,1,1,1,468,1,3,1,1,permission_anomaly!C05,broad,approved,1,0,0,469,1,2,1,0,none!C06,limited,unapproved,0,0,0,470,1,2,0,1,none!C07,broad,unapproved,1,0,0,471,1,2,1,1,none!C08,limited,approved,0,1,0,472,1,3,0,0,permission_anomaly!C09,limited,approved,1,0,0,473,1,2,0,0,none!C10,broad,unapproved,0,0,1,474,1,2,1,1,none!C11,limited,approved,0,1,1,475,1,3,0,0,permission_anomaly",";")
+    | mvexpand seed_payload
+    | eval rule_seed=split(seed_payload,"~")
+    | eval planned_rule=mvindex(rule_seed,0), source_family=mvindex(rule_seed,1), action_kind=mvindex(rule_seed,2)
+    | eval case_payload=split(mvindex(rule_seed,3),"!")
+    | fields - seed_payload rule_seed
+    | mvexpand case_payload
+    | eval seed=split(case_payload,",")
+    | eval tag=mvindex(seed,0), case_id=planned_rule."_".tag, test_split=if(substr(tag,1,1)="D","development","challenge"), gen_a=mvindex(seed,1), gen_b=mvindex(seed,2)
+    | eval gen_verified=tonumber(mvindex(seed,3)), gen_corr=tonumber(mvindex(seed,4)), label=tonumber(mvindex(seed,5)), slot=tonumber(mvindex(seed,6)), expected_observations=tonumber(mvindex(seed,7)), expected_raw=tonumber(mvindex(seed,8)), expected_primary=tonumber(mvindex(seed,9)), expected_context=tonumber(mvindex(seed,10)), gen_signal=mvindex(seed,11)
+    | fields - seed case_payload tag
+    | eval n_obs=case(planned_rule="SX011",max(25,tonumber(gen_a),tonumber(gen_b)),planned_rule="SX012",max(22,tonumber(gen_b)),planned_rule="SX013",10,planned_rule="SX014",12,in(planned_rule,"SX021","SX022","SX023","SX024","SX025","SX029"),tonumber(gen_a),true(),1)
+    | eval seq=mvrange(0,n_obs+1+gen_corr)
+    | mvexpand seq
+    | eval seq=tonumber(seq)
+    | eval record_type=case(seq<n_obs,"OBS",seq=n_obs,"CHANGE_CONTEXT",true(),"CORROBORATION")
+    | eval offset=case(record_type="CHANGE_CONTEXT",280,record_type="CORROBORATION",290,planned_rule="SX013",1+seq*15+if(gen_a="regular",0,(seq%2)*7),source_family="network_flow",1+seq*3+(seq%2),true(),1+seq*2)
+    | eval _time=1767225600+slot*300+offset
+    | eval host="lab_host_".tostring(slot%12), raw_event_id=case_id."_".tostring(seq)
+    | eval window_start=floor(_time/300)*300
+    | eval raw_a=if(record_type="OBS",gen_a,null()), raw_b=if(record_type="OBS",gen_b,null())
+    | eval ndest=if(planned_rule="SX011",tonumber(gen_a),1), nport=if(planned_rule="SX011",tonumber(gen_b),1), total_bytes=if(planned_rule="SX014",tonumber(gen_a),n_obs*500)
+    | eval dest_ip=if(record_type="OBS" AND source_family="network_flow","198.51.100.".tostring((seq%ndest)+1),null())
+    | eval dest_port=if(record_type="OBS" AND source_family="network_flow",10000+(seq%nport),null())
+    | eval bytes_out=if(record_type="OBS" AND source_family="network_flow",floor(total_bytes/n_obs)+if(seq=0,total_bytes%n_obs,0),0)
+    | eval destination_novelty=if(record_type="OBS" AND source_family="network_flow",if(planned_rule="SX013",gen_b,"known"),null())
+    | eval destination_trust=if(record_type="OBS" AND source_family="network_flow",if(planned_rule="SX014",gen_b,"approved"),null())
+    | eval alphabet="abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz", dns_plain="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.cccccccccccccccccccccccccccccccccccccccc.dddddddddddddddddddddddddddddddddddddddd.eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee", dns_digits="a1b2c3d4e5a1b2c3d4e5a1b2c3d4e5a1b2c3d4e5.a1b2c3d4e5a1b2c3d4e5a1b2c3d4e5a1b2c3d4e5.a1b2c3d4e5a1b2c3d4e5a1b2c3d4e5a1b2c3d4e5.a1b2c3d4e5a1b2c3d4e5a1b2c3d4e5a1b2c3d4e5.a1b2c3d4e5a1b2c3d4e5a1b2c3d4e5a1b2c3d4e5"
+    | eval dns_query=case(record_type="OBS" AND planned_rule="SX012",substr(alphabet,1,tonumber(gen_a)-3).printf("%03d",seq%tonumber(gen_b)).".example",record_type="OBS" AND planned_rule="SX028",substr(if(gen_b="high_digits",dns_digits,dns_plain),1,tonumber(gen_a)-8).".example",true(),null())
+    | eval account_id=if(record_type="OBS" AND planned_rule="SX023","lab_account_".tostring(seq),null())
+    | eval file_size=if(record_type="OBS" AND planned_rule="SX027",tonumber(gen_a),0)
+    | eval target_extension=if(record_type="OBS" AND planned_rule="SX029",if(gen_b="new",".labnew",".txt"),null())
+    | eval approval_record=if(record_type="CHANGE_CONTEXT",if(gen_verified=1,"VERIFIED","UNVERIFIED"),null())
+    | eval secondary_sensor=if(record_type="CORROBORATION",gen_signal,null())
+    | fields _time host window_start source_family action_kind record_type raw_event_id raw_a raw_b dest_ip dest_port bytes_out destination_novelty destination_trust dns_query account_id file_size target_extension approval_record secondary_sensor case_id planned_rule test_split label expected_observations expected_raw expected_primary expected_context
+    | eval dns_label=if(isnotnull(dns_query),mvindex(split(dns_query,"."),0),null())
+    | eval dns_label_length=if(isnotnull(dns_label),len(dns_label),null()), raw_query_length=if(isnotnull(dns_query),len(dns_query),null()), raw_digit_count=if(isnotnull(dns_query),len(replace(dns_query,"[^0-9]","")),null())
+    | sort 0 host window_start source_family record_type _time
+    | streamstats current=f last(_time) AS previous_time BY host window_start source_family record_type
+    | eval interval=if(record_type="OBS" AND isnotnull(previous_time),_time-previous_time,null())
+    | stats count AS raw_records dc(raw_event_id) AS unique_raw
+        count(eval(record_type="OBS")) AS obs_count
+        count(eval(record_type="CHANGE_CONTEXT")) AS change_count
+        dc(dest_ip) AS distinct_destinations dc(dest_port) AS distinct_ports sum(bytes_out) AS total_bytes
+        max(dns_label_length) AS max_label_length dc(dns_label) AS unique_subdomains
+        max(raw_query_length) AS max_query_length max(raw_digit_count) AS max_digit_count
+        count(interval) AS interval_count avg(interval) AS avg_interval stdevp(interval) AS interval_sd
+        dc(account_id) AS distinct_accounts sum(file_size) AS archive_size
+        values(raw_a) AS a_vals values(raw_b) AS b_vals values(destination_novelty) AS novelty_vals
+        values(destination_trust) AS trust_vals values(target_extension) AS extension_vals
+        count(eval(approval_record="VERIFIED")) AS verified_count
+        count(secondary_sensor) AS corr_count values(secondary_sensor) AS sensor_vals
+        values(case_id) AS case_ids values(planned_rule) AS suite_vals values(test_split) AS split_vals
+        values(label) AS label_vals values(expected_observations) AS expected_obs_vals
+        values(expected_raw) AS expected_raw_vals values(expected_primary) AS expected_p_vals
+        values(expected_context) AS expected_s_vals
+        BY host window_start source_family action_kind
+    | eval case_id=mvindex(case_ids,0), suite=mvindex(suite_vals,0), test_split=mvindex(split_vals,0)
+    | eval a=mvindex(a_vals,0), b=mvindex(b_vals,0), destination_novelty=mvindex(novelty_vals,0), destination_trust=mvindex(trust_vals,0), target_extension=mvindex(extension_vals,0), sensor=mvindex(sensor_vals,0)
+    | eval cv=if(avg_interval>0,interval_sd/avg_interval,null()), verified=if(verified_count>0,1,0), corroborated=if(corr_count>0,1,0)
+    | eval raw_integrity_error=if(mvcount(case_ids)=1 AND mvcount(suite_vals)=1 AND mvcount(split_vals)=1 AND mvcount(label_vals)=1 AND mvcount(expected_obs_vals)=1 AND mvcount(expected_raw_vals)=1 AND mvcount(expected_p_vals)=1 AND mvcount(expected_s_vals)=1 AND mvcount(a_vals)=1 AND mvcount(b_vals)=1 AND raw_records=unique_raw AND raw_records=tonumber(mvindex(expected_raw_vals,0)) AND obs_count=tonumber(mvindex(expected_obs_vals,0)) AND change_count=1 AND corr_count<=1 AND verified_count<=1 AND raw_records=obs_count+change_count+corr_count AND interval_count=obs_count-1,0,1)
+    | eval rule_id=split("SX006,SX007,SX008,SX009,SX010,SX011,SX012,SX013,SX014,SX015,SX016,SX017,SX018,SX019,SX020,SX021,SX022,SX023,SX024,SX025,SX026,SX027,SX028,SX029,SX030",",")
+    | mvexpand rule_id
+    | eval eligible=case(
+        rule_id="SX006" AND source_family="windows_task" AND action_kind="task_created",1,
+        rule_id="SX007" AND source_family="registry" AND action_kind="autostart_value_changed",1,
+        rule_id="SX008" AND source_family="event_log" AND action_kind="log_cleared",1,
+        rule_id="SX009" AND source_family="security_config" AND action_kind="protection_changed",1,
+        rule_id="SX010" AND source_family="rdp" AND action_kind="remote_session",1,
+        rule_id="SX011" AND source_family="network_flow" AND action_kind="flow",1,
+        rule_id="SX012" AND source_family="dns" AND action_kind="query",1,
+        rule_id="SX013" AND source_family="network_flow" AND action_kind="flow" AND obs_count>=8 AND interval_count>=7,1,
+        rule_id="SX014" AND source_family="network_flow" AND action_kind="flow",1,
+        rule_id="SX015" AND source_family="recovery" AND action_kind="recovery_changed",1,
+        rule_id="SX016" AND source_family="process" AND action_kind="script_process",1,
+        rule_id="SX017" AND source_family="process" AND action_kind="office_child",1,
+        rule_id="SX018" AND source_family="process" AND action_kind="html_application",1,
+        rule_id="SX019" AND source_family="service" AND action_kind="service_created",1,
+        rule_id="SX020" AND source_family="credential_store" AND action_kind="credential_store_access",1,
+        rule_id="SX021" AND source_family="endpoint_query" AND action_kind="system_info",1,
+        rule_id="SX022" AND source_family="endpoint_query" AND action_kind="account_identity",1,
+        rule_id="SX023" AND source_family="endpoint_query" AND action_kind="account_enumeration",1,
+        rule_id="SX024" AND source_family="endpoint_query" AND action_kind="network_config",1,
+        rule_id="SX025" AND source_family="endpoint_query" AND action_kind="network_connections",1,
+        rule_id="SX026" AND source_family="service" AND action_kind="remote_service_started",1,
+        rule_id="SX027" AND source_family="file" AND action_kind="archive_created",1,
+        rule_id="SX028" AND source_family="dns" AND action_kind="query",1,
+        rule_id="SX029" AND source_family="file" AND action_kind="file_renamed",1,
+        rule_id="SX030" AND source_family="linux_audit" AND action_kind="permissions_changed",1,
+        true(),0
+    )
+    | eval primary_hit=case(
+        rule_id="SX006" AND eligible=1 AND (match(a,"^C:/Users/Lab/")),1,
+        rule_id="SX007" AND eligible=1 AND (match(a,"^C:/Users/Lab/")),1,
+        rule_id="SX008" AND eligible=1 AND (a="security"),1,
+        rule_id="SX009" AND eligible=1 AND (a="disabled"),1,
+        rule_id="SX010" AND eligible=1 AND (match(a,"^198[.]51[.]100[.]")),1,
+        rule_id="SX011" AND eligible=1 AND (distinct_destinations>=20),1,
+        rule_id="SX012" AND eligible=1 AND (max_label_length>=45),1,
+        rule_id="SX013" AND eligible=1 AND (cv<=0.10),1,
+        rule_id="SX014" AND eligible=1 AND (total_bytes>=10000000),1,
+        rule_id="SX015" AND eligible=1 AND (a="unavailable"),1,
+        rule_id="SX016" AND eligible=1 AND (a="encoded_indicator"),1,
+        rule_id="SX017" AND eligible=1 AND (a="interpreter"),1,
+        rule_id="SX018" AND eligible=1 AND (a="external"),1,
+        rule_id="SX019" AND eligible=1 AND (match(a,"^C:/Users/Lab/")),1,
+        rule_id="SX020" AND eligible=1 AND (a="sensitive"),1,
+        rule_id="SX021" AND eligible=1 AND (obs_count>=5),1,
+        rule_id="SX022" AND eligible=1 AND (obs_count>=5),1,
+        rule_id="SX023" AND eligible=1 AND (distinct_accounts>=20),1,
+        rule_id="SX024" AND eligible=1 AND (obs_count>=5),1,
+        rule_id="SX025" AND eligible=1 AND (obs_count>=5),1,
+        rule_id="SX026" AND eligible=1 AND (a="untrusted"),1,
+        rule_id="SX027" AND eligible=1 AND (archive_size>=5000000),1,
+        rule_id="SX028" AND eligible=1 AND (max_query_length>=100),1,
+        rule_id="SX029" AND eligible=1 AND (obs_count>=50),1,
+        rule_id="SX030" AND eligible=1 AND (a="broad"),1,
+        true(),0
+    )
+    | eval context_hit=case(
+        rule_id="SX006" AND eligible=1 AND (b="unapproved"),1,
+        rule_id="SX007" AND eligible=1 AND (b="unapproved"),1,
+        rule_id="SX008" AND eligible=1 AND (b="unapproved"),1,
+        rule_id="SX009" AND eligible=1 AND (b="unapproved"),1,
+        rule_id="SX010" AND eligible=1 AND (b="unusual"),1,
+        rule_id="SX011" AND eligible=1 AND (distinct_ports>=10),1,
+        rule_id="SX012" AND eligible=1 AND (unique_subdomains>=20),1,
+        rule_id="SX013" AND eligible=1 AND (destination_novelty="new"),1,
+        rule_id="SX014" AND eligible=1 AND (destination_trust="unapproved"),1,
+        rule_id="SX015" AND eligible=1 AND (b="unapproved"),1,
+        rule_id="SX016" AND eligible=1 AND (b="unexpected"),1,
+        rule_id="SX017" AND eligible=1 AND (b="unexpected"),1,
+        rule_id="SX018" AND eligible=1 AND (b="unexpected"),1,
+        rule_id="SX019" AND eligible=1 AND (b="unapproved"),1,
+        rule_id="SX020" AND eligible=1 AND (b="unexpected"),1,
+        rule_id="SX021" AND eligible=1 AND (b="unexpected"),1,
+        rule_id="SX022" AND eligible=1 AND (b="unexpected"),1,
+        rule_id="SX023" AND eligible=1 AND (b="unexpected"),1,
+        rule_id="SX024" AND eligible=1 AND (b="unexpected"),1,
+        rule_id="SX025" AND eligible=1 AND (b="unexpected"),1,
+        rule_id="SX026" AND eligible=1 AND (b="unexpected"),1,
+        rule_id="SX027" AND eligible=1 AND (b="sensitive"),1,
+        rule_id="SX028" AND eligible=1 AND (max_digit_count>=10),1,
+        rule_id="SX029" AND eligible=1 AND (target_extension=".labnew"),1,
+        rule_id="SX030" AND eligible=1 AND (b="unapproved"),1,
+        true(),0
+    )
+    | eval scoped_corr=case(
+        rule_id="SX006" AND corroborated=1 AND sensor="task_anomaly",1,
+        rule_id="SX007" AND corroborated=1 AND sensor="autostart_anomaly",1,
+        rule_id="SX008" AND corroborated=1 AND sensor="audit_anomaly",1,
+        rule_id="SX009" AND corroborated=1 AND sensor="protection_anomaly",1,
+        rule_id="SX010" AND corroborated=1 AND sensor="rdp_anomaly",1,
+        rule_id="SX011" AND corroborated=1 AND sensor="recon_signal",1,
+        rule_id="SX012" AND corroborated=1 AND sensor="dns_tunnel_signal",1,
+        rule_id="SX013" AND corroborated=1 AND sensor="periodicity_signal",1,
+        rule_id="SX014" AND corroborated=1 AND sensor="transfer_signal",1,
+        rule_id="SX015" AND corroborated=1 AND sensor="recovery_anomaly",1,
+        rule_id="SX016" AND corroborated=1 AND sensor="script_anomaly",1,
+        rule_id="SX017" AND corroborated=1 AND sensor="office_child_anomaly",1,
+        rule_id="SX018" AND corroborated=1 AND sensor="html_app_anomaly",1,
+        rule_id="SX019" AND corroborated=1 AND sensor="service_install_anomaly",1,
+        rule_id="SX020" AND corroborated=1 AND sensor="credential_access_anomaly",1,
+        rule_id="SX021" AND corroborated=1 AND sensor="system_query_anomaly",1,
+        rule_id="SX022" AND corroborated=1 AND sensor="identity_query_anomaly",1,
+        rule_id="SX023" AND corroborated=1 AND sensor="enumeration_anomaly",1,
+        rule_id="SX024" AND corroborated=1 AND sensor="network_config_anomaly",1,
+        rule_id="SX025" AND corroborated=1 AND sensor="connection_query_anomaly",1,
+        rule_id="SX026" AND corroborated=1 AND sensor="remote_service_anomaly",1,
+        rule_id="SX027" AND corroborated=1 AND sensor="archive_anomaly",1,
+        rule_id="SX028" AND corroborated=1 AND sensor="long_dns_signal",1,
+        rule_id="SX029" AND corroborated=1 AND sensor="file_change_anomaly",1,
+        rule_id="SX030" AND corroborated=1 AND sensor="permission_anomaly",1,
+        true(),0
+    )
+    | eval baseline=primary_hit, candidate=if(primary_hit=1 OR context_hit=1,1,0)
+    | eval tuned=if(eligible=1 AND ((primary_hit=1 AND context_hit=1) OR corroborated=1 OR (candidate=1 AND verified=0)),1,0)
+    | eval scoped=if(eligible=1 AND ((primary_hit=1 AND context_hit=1) OR scoped_corr=1 OR (candidate=1 AND verified=0)),1,0)
+    | eval high_only=if(scoped=1 AND ((primary_hit=1 AND context_hit=1) OR (scoped_corr=1 AND candidate=1)),1,0)
+    | eval oracle_mismatch=if(rule_id=suite AND (eligible!=1 OR primary_hit!=tonumber(mvindex(expected_p_vals,0)) OR context_hit!=tonumber(mvindex(expected_s_vals,0))),1,0)
+    | eval actual=if(rule_id=suite AND tonumber(mvindex(label_vals,0))=1,1,0)
+    | eval bad_label=if(in(tonumber(mvindex(label_vals,0)),0,1),0,1)
+    | fields rule_id suite test_split case_id raw_records eligible baseline candidate tuned scoped high_only oracle_mismatch actual bad_label raw_integrity_error
+    | eval scope=case(rule_id=suite AND test_split="challenge",split("INTEGRATED_ALL,INTEGRATED_CHALLENGE,SUITE_ALL,SUITE_CHALLENGE",","),rule_id=suite,split("INTEGRATED_ALL,SUITE_ALL,SUITE_DEVELOPMENT",","),test_split="challenge",split("INTEGRATED_ALL,INTEGRATED_CHALLENGE",","),true(),"INTEGRATED_ALL")
+    | mvexpand scope
+    | eval strategy=split("BASELINE,V23_CANDIDATE,V24_TUNED,V24_SCOPED,HIGH_ONLY",",")
+    | mvexpand strategy
+    | eval predicted=case(strategy="BASELINE",baseline,strategy="V23_CANDIDATE",candidate,strategy="V24_TUNED",tuned,strategy="V24_SCOPED",scoped,strategy="HIGH_ONLY",high_only)
+    | eval TP=if(actual=1 AND predicted=1,1,0), TN=if(actual=0 AND predicted=0,1,0), FP=if(actual=0 AND predicted=1,1,0), FN=if(actual=1 AND predicted=0,1,0)
+    | eval cross_rule_FP=if(FP=1 AND rule_id!=suite,1,0)
+    | eval integrity_error=if(raw_integrity_error=1 OR bad_label=1,1,0)
+    | stats count AS total_units dc(case_id) AS unique_units sum(raw_records) AS raw_records sum(eligible) AS eligible_units
+        sum(TP) AS TP sum(TN) AS TN sum(FP) AS FP sum(FN) AS FN sum(cross_rule_FP) AS cross_rule_FP
+        sum(integrity_error) AS integrity_errors sum(oracle_mismatch) AS oracle_mismatches BY rule_id scope strategy
+    | eval expected_units=case(scope="INTEGRATED_ALL",475,scope="INTEGRATED_CHALLENGE",275,scope="SUITE_ALL",19,scope="SUITE_CHALLENGE",11,scope="SUITE_DEVELOPMENT",8)
+    | eval status=case(total_units!=expected_units OR unique_units!=total_units OR total_units!=TP+TN+FP+FN OR integrity_errors>0,"DATA_ERROR",oracle_mismatches>0,"FAIL",true(),"PASS")
+    | eval unit="episode"
+]
+| eval Accuracy=if(total_units>0,round((TP+TN)/total_units*100,2),null())
+| eval Precision=if(TP+FP>0,round(TP/(TP+FP)*100,2),null())
+| eval Recall=if(TP+FN>0,round(TP/(TP+FN)*100,2),null())
+| eval F1_Score=if(2*TP+FP+FN>0,round(2*TP/(2*TP+FP+FN)*100,2),null())
+| eval FPR=if(FP+TN>0,round(FP/(FP+TN)*100,2),null())
+| table rule_id scope strategy unit total_units expected_units raw_records eligible_units TP TN FP FN cross_rule_FP Accuracy Precision Recall F1_Score FPR integrity_errors oracle_mismatches status
+| sort 0 rule_id scope strategy

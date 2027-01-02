@@ -1,84 +1,91 @@
 # SENTINEL-X | Splunk Detection Engineering Lab
 
-**Version:** V2.2.3 · Authentication validation checkpoint · 29 December 2026  
-**Author:** Stelios Partsinevelos (PARTSI14)  
-**Status:** Work in progress — 3 of 30 planned detection rules have passed initial functional validation.
+**Author:** Stylianos (Stelios) Partsinevelos · PARTSI14  
+**Current checkpoint:** V2.4 — offline QA passed; Splunk runtime verification pending · 2 January 2027  
+**Scope:** Defensive, synthetic, reproducible detection engineering portfolio.
 
-## Overview
+SENTINEL-X develops and evaluates 30 behavior-based Splunk SPL detection hypotheses associated with MITRE ATT&CK techniques. The lab tests detection strategies, false positives, context-aware triage and reproducible validation without executing attacks, accessing production data or changing security settings.
 
-SENTINEL-X is a defensive, hands-on Splunk Enterprise project for developing and evaluating behavior-based detections mapped to MITRE ATT&CK. The aim is to build reproducible SPL searches, measure detection performance, identify gaps and tune the rules against increasingly realistic synthetic telemetry.
+## Evidence and validation status
 
-This is a **laboratory project, not a production SOC deployment**. No real credentials, customer records, production logs, malware execution or live attacks are included.
+| Version | Evidence | Result |
+|---|---|---|
+| V2.2.3 | [Authentication notebook](lab/authentication-validation.md) | Three initial functional rule checks |
+| V2.3 | [Actual Splunk CSV](lab/v2.3/Splunk_Actual_Results.csv) · [Validation report](lab/v2.3/SENTINEL-X_V2.3_Validation_Report.md) | 230 exported rows; arithmetic, keys and historical SHA-256 verified |
+| V2.4 | [Master SPL](lab/v2.4/SENTINEL-X_V2.4_Master_SPL.txt) · [Offline oracle](lab/v2.4/SENTINEL-X_V2.4_Expected_Reference.csv) | 630 expected rows verified offline; actual V2.4 CSV **not yet available** |
+
+V2.3 is the latest lab-operator-supplied runtime evidence. V2.4 is the next execution target, not a measured release. The offline Python replay reconstructs 475 synthetic episodes (4,486 records) and matches all 625 episode-level oracle rows. Five legacy event-level rows are compared to the V2.3 export; the existing Splunk lookup still needs to be replayed. The two evaluation units must remain separate.
 
 ## Lab architecture
 
-~~~mermaid
+```mermaid
 flowchart LR
-    A[1,000 synthetic events] --> B[Versioned CSV lookups]
-    B --> C[SPL detection rules]
-    C --> D[Predicted alerts]
-    B --> E[Independent rule-specific labels]
-    D --> F[Confusion matrices and metrics]
-    E --> F
-    F --> G[Regression tests and tuning]
-    G --> H[Planned SOC dashboard]
-~~~
+    A[Existing 1,000-event lookup] --> B[5 regression rules]
+    C[475 synthetic episodes] --> D[4,486 observation and context records]
+    D --> E[Window aggregation and features]
+    E --> F[25 integrated rules and 5 strategies]
+    B --> G[630 expected result keys]
+    F --> G
+    H[Frozen offline reference] --> I[CSV comparison and metric audit]
+    G --> I
+```
 
-## Dataset
+[Rule catalog and ATT&CK associations](lab/v2.4/RULE_CATALOG.md) · [V2.4 validation plan](lab/v2.4/SENTINEL-X_V2.4_Validation_Plan.md)
 
-- 1,000 synthetic events: 600 normal and 400 labeled attack-associated events in the original dataset.
-- 15 attack scenarios plus normal activity; Windows authentication, endpoint, DNS and network telemetry.
-- Event IDs, timestamps, source/destination IPs, usernames, process metadata and network fields.
-- Unique event IDs and timestamps, 49m 57s simulated duration, and field completeness were checked in Splunk.
-- Versioned lookups preserve the baseline: V2.2.0, V2.2.1 (brute force), V2.2.2 (password spraying), V2.2.3 (account compromise).
+## Expected strategy comparison — offline, not Splunk measurements
 
-Scenario coverage planned: brute force, password spraying, account compromise, suspicious PowerShell, credential dumping, scheduled task, registry persistence, log clearing, security tool tampering, suspicious RDP, network discovery, DNS tunneling, C2 beaconing, data exfiltration, recovery inhibition. These are scenario labels, not 15 verified detections.
+The following micro-aggregates are based on the integrated all-episode oracle (25 rules × 475 episodes per strategy). No legacy-event metrics are pooled into this table.
 
-## Detection catalog — validated checkpoint
+| Strategy | TP | FP | FN | Precision | Recall | F1 | Cross-rule FP |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Baseline | 132 | 108 | 106 | 55.00% | 55.46% | 55.23% | 0 |
+| V2.3 candidate | 185 | 160 | 53 | 53.62% | 77.73% | 63.46% | 0 |
+| V2.4 tuned | 209 | 150 | 29 | 58.22% | 87.82% | 70.02% | 43 |
+| V2.4 scoped | 201 | 110 | 37 | 64.63% | 84.45% | 73.22% | 7 |
+| High only | 102 | 53 | 136 | 65.81% | 42.86% | 51.91% | 0 |
 
-| Rule | Detection | ATT&CK mapping | Lab detection logic | Status |
-|---|---|---|---|---|
-| SX001 | Potential brute force | T1110.001 | Repeated 4625 events per source IP and user within a rolling window | Initial validation passed |
-| SX002 | Potential password spraying | T1110.003 | Distinct failed-login usernames per source IP within a rolling window | Initial validation passed |
-| SX003 | Potential account compromise | T1078 | 4624 success after repeated 4625 failures for the same source IP and user | Initial validation passed |
-| SX004–SX030 | Planned endpoint and network detections | TBD | Pending | Not validated |
+Scoped corroboration is expected to reduce cross-rule overlap compared with generic corroboration, but loses some recall. On the challenge-only oracle, scoped F1 (64.62%) does not exceed the V2.3 candidate (66.07%). The challenge cases are authored synthetic fixtures, not an independent enterprise holdout. Strict labels may classify plausible cross-rule alerts as false positives.
 
-## Measured functional results
+## Reproduce the V2.4 checkpoint
 
-These results were recorded from the Splunk Enterprise lab on 29 December 2026. Each row evaluates 1,000 events on the indicated dataset version.
+### Offline QA — Python 3.8+ (standard library only)
 
-| Rule | Dataset | TP | TN | FP | FN | Accuracy | Precision | Recall | F1 | FPR |
-|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| SX001 | V2.2.2 | 46 | 950 | 0 | 4 | 99.60% | 100% | 92% | 95.83% | 0% |
-| SX002 | V2.2.2 | 41 | 950 | 0 | 9 | 99.10% | 100% | 82% | 90.11% | 0% |
-| SX003 | V2.2.3 | 5 | 995 | 0 | 0 | 100% | 100% | 100% | 100% | 0% |
+```sh
+python tools/validate_v24.py --reference-only
+python tools/replay_v24.py
+python -m unittest discover -s tests -v
+```
 
-SX001 and SX002 were jointly regression-tested on V2.2.2. SX003 was then tested on V2.2.3. **Unified regression testing of all three rules on V2.2.3 (TEST 07) is the next pending step.**
+These commands do not execute Splunk SPL. They verify the reference, historical legacy matrices and replay the episode fixtures independently of the SPL engine.
 
-### Interpretation and limitations
+### Splunk execution — required for runtime validation
 
-- Results are event-level functional checks on engineered synthetic examples, not estimates of real-world accuracy. The dataset was tuned with knowledge of the rules.
-- SX003's five positive labels refer to the five subsequent successful authentication events, not all preceding failures. T1078 is a potential signal, not proof of account compromise.
-- Cross-scenario overlaps (e.g. SX001 detecting repeated failures in account-compromise sequences) require rule-specific labeling before interpreting metrics as false positives.
-- Additional benign controls, blind/holdout data and incident-level alert evaluation remain necessary. No claims of independent validation or production deployment are made.
+1. Open Splunk Enterprise Search & Reporting in the isolated lab app. Confirm that `sentinel_x_v226_dataset.csv` still exists and is readable. This is the operator's prior V2.2.6 lookup; it is **not included** in the repository. Do not invent a replacement when reproducing the regression.
+2. Select **All time** (historical search, not real-time).
+3. Paste the entire [V2.4 Master SPL](lab/v2.4/SENTINEL-X_V2.4_Master_SPL.txt) into Search and run it. Wait until Finalized/Done. Check Job Inspector/messages for SPL errors, warnings or subsearch limits.
+4. From Statistics, export **all** results as CSV; name the export `SENTINEL-X_V2.4_Actual_Results.csv`. Expected: **630 rows**, five `STABLE` and 625 `PASS` if aligned with the oracle.
+5. Keep the actual CSV separate from the reference and run:
 
-## Reproduce the lab
+```sh
+python tools/validate_v24.py SENTINEL-X_V2.4_Actual_Results.csv
+```
 
-See [the SPL lab notebook](lab/authentication-validation.md) for the generator, version upgrades, detection logic and validation procedure. The searches operate only on synthetic data and CSV lookups. Run them in Splunk Search & Reporting with suitable lookup permissions; use an isolated lab app.
+A successful comparison checks unique row keys, confusion matrices, derived metrics, scopes, coverage, integrity flags and exact oracle agreement. It cannot prove the CSV came from Splunk or establish production effectiveness. A byte-identical copy of the bundled oracle is rejected; if a genuine runtime export is coincidentally byte-identical, retain the original evidence and use a differently formatted export with the same fields for comparison. Missing or divergent results must be investigated, not replaced with the reference.
+
+No network exposure, local admin permissions or credential sharing is needed for the manual execution. SPL reads a lookup and generates synthetic search-job records; it does not modify systems or run real attacks.
 
 ## Roadmap
 
-- [x] Generate and validate the synthetic dataset
-- [x] Initial functional checks: SX001, SX002, SX003
-- [ ] TEST 07: unified regression testing and rule-specific ground truth review
-- [ ] SX004: suspicious PowerShell; remaining rules SX005–SX030
-- [ ] Advanced detection modules and independent test dataset
-- [ ] SOC dashboard, false-positive tuning and final documentation
+- [x] Initial V2.2.3 authentication checks and documented progression
+- [x] V2.3 operator-exported 230-row benchmark, archived with hash
+- [x] V2.4 integrated synthetic Master SPL and frozen expected oracle
+- [x] Offline replay, comparison utility, regression tests and updated ATT&CK catalog
+- [ ] Execute V2.4 Master SPL in the operator's Splunk and archive the complete actual export
+- [ ] Compare all 630 rows, investigate warnings or differences, publish measured report
+- [ ] Build evidence-backed SOC dashboard and test on independent real-source mappings before any production claim
 
-## References
+## Limitations
 
-- [MITRE ATT&CK](https://attack.mitre.org/)
-- [Splunk Search Reference](https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/WhatsInThisManual)
+The experiment uses engineered synthetic data with known labels and simulated context. It is not a production SOC deployment, a security product certification, or proof of coverage of all ATT&CK procedures. Lab thresholds and documentation IP addresses are not deployable policies. No real credentials, customer records, production logs or malware are included.
 
----
-Defensive security research and professional portfolio development. Synthetic laboratory results only.
+[MITRE ATT&CK](https://attack.mitre.org/) · [Splunk Enterprise Search Reference](https://help.splunk.com/en/splunk-enterprise/spl-search-reference)
